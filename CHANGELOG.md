@@ -9,6 +9,29 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.02] - 2026-12-22
+
+### Fixed
+
+- **P1-01 部署模板路径**：`certimax.service` / `nginx.conf` / `crontab.example` 中的
+  `/opt/certimax/app/...` 统一为 `/opt/certimax/backend` 与 `/opt/certimax/frontend/dist`，
+  与仓库实际布局一致；README 补充目录约定。
+- **P1-02 systemd 启动绕过 ABI 探测**：`ExecStart` 改为 `node scripts/dev.js --no-watch`，
+  保留 `better-sqlite3` 原生模块 ABI 自动切换；dev.js 增加 SIGTERM/SIGINT 转发，
+  保证 systemd 停止时服务进程优雅退出。
+- **P2-01 托管模式文档不一致**：明确推荐 Express 同源托管 `dist/`（无需 Nginx）为默认形态，
+  Nginx 模板改为纯反向代理（静态资源仍由 Express 托管），避免重复托管；README 与 backend README 同步。
+- **P2-02 Cookie Secure 陷阱**：`.env.example` 补充醒目注释并将 `CERTIMAX_COOKIE_SECURE=0`
+  作为内网 HTTP 可直接复制的示例，说明公网 HTTPS 应保持 1。
+- **P3-01 受限文件系统兼容**：迁移前数据库备份与 `vite build` 复制 `public/` 时，
+  `copyFileSync` 抛 `EPERM/ENOSYS/EOPNOTSUPP` 自动降级为 `readFileSync + writeFileSync`，
+  兼容只读挂载/沙箱/网络文件系统。
+
+### Changed
+
+- `scripts/version.mjs --sync` 现同时同步 `package-lock.json` 的根版本与 `packages[""].version`，
+  避免发版后锁文件版本不一致。
+
 ## [1.0.0-alpha.01] - 2026-12-22
 
 ### Added

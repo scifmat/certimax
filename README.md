@@ -75,9 +75,24 @@ CERTIMAX_DATA_DIR=./data-dev CERTIMAX_BOOTSTRAP_DIR=./data-dev/bootstrap node sc
 
 ### 生产环境
 
-生产形态为 Ubuntu 22.04/24.04 裸机 + Node.js 22 + systemd + Nginx，模板见
+生产形态为 Ubuntu 22.04/24.04 裸机 + Node.js 22 + systemd，模板见
 `backend/scripts/deploy/`（certimax.service / nginx.conf / crontab.example）。
-构建前端（`cd frontend && npm run build`）后由 Express 同源托管 `dist/`，无需前端代理。
+
+**推荐部署形态（Express 同源托管）**：先 `cd frontend && npm run build` 生成 `dist/`，
+后端 `app.js` 自动用 `express.static` 托管该目录，直接访问 `http://127.0.0.1:3000/` 即可，
+**无需 Nginx**。这是最简单、已验证可用的方式，适合内网/单机部署。
+
+**可选：Nginx 反向代理**：如需 80/443 端口、域名、TLS 或统一入口，可启用 `nginx.conf` 模板，
+它作为**纯反向代理**把全部请求（含静态资源与 `/api/`）转发给后端，
+仍由 Express 托管静态资源——**不要同时启用 Nginx 的静态 root 托管**，避免重复配置。
+若你确实想让 Nginx 直接托管 `frontend/dist`，请自行改造模板并关闭 Express 静态托管。
+
+**目录约定**：仓库解压到 `/opt/certimax` 后，后端在 `/opt/certimax/backend`、
+前端在 `/opt/certimax/frontend`，**没有 `app/` 子目录**；数据/日志目录为
+`/opt/certimax/data`、`/opt/certimax/logs`（模板已按此布局）。
+
+**内网 HTTP 必读**：若通过局域网 IP 或 `http://` 访问（非 HTTPS），必须在 `.env` 设置
+`CERTIMAX_COOKIE_SECURE=0`，否则登录 Cookie 不生效、后续接口返回 401。公网 HTTPS 保持默认 1。
 
 ## 环境变量（关键项，不含真实值）
 

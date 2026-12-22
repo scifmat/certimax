@@ -67,7 +67,9 @@ data/ logs/ temp/  运行时数据/日志/临时文件（不入库）
 - 鉴权链：参数校验 → 会话鉴权 → 功能权限 → 数据范围 → 业务处理。无注册、无找回密码接口。
 - 密钥与备份口令不入库、不随备份分发；敏感信息默认脱敏，审计表只追加。
 - 健康检查 `GET /api/health` 返回进程、数据库、磁盘与最近定时任务状态。
-- 生产部署资产在 `scripts/deploy/`（systemd unit、Nginx 配置、crontab 示例），`.env.example` 为环境变量模板。
-  唯一生产形态为 Ubuntu 裸机 + systemd + Nginx，不做 Docker/PM2/Windows 生产部署。
+- 生产部署资产在 `scripts/deploy/`（systemd unit、Nginx 反代可选模板、crontab 示例），`.env.example` 为环境变量模板。
+  推荐形态为 Ubuntu 裸机 + Node 22 + systemd，前端构建后由 Express 同源托管 `dist/`（无需 Nginx）；
+  Nginx 仅作可选反代（纯转发，不重复托管静态）。不做 Docker/PM2/Windows 生产部署。
+  内网 HTTP 访问须在 `.env` 设 `CERTIMAX_COOKIE_SECURE=0`。
 
 详见根目录 `README.md` 与 `backend/.env.example`。

@@ -14,10 +14,12 @@ if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
   process.exit(1)
 }
 if (process.argv.includes('--sync')) {
-  for (const p of ['backend/package.json', 'frontend/package.json']) {
+  // package.json 与 package-lock.json（含 packages[""].version）均需同步，否则 npm ci 可能报版本不一致
+  for (const p of ['backend/package.json', 'frontend/package.json', 'backend/package-lock.json', 'frontend/package-lock.json']) {
     const file = path.join(root, p)
     const json = JSON.parse(readFileSync(file, 'utf-8'))
     json.version = version
+    if (json.packages && json.packages['']) json.packages[''].version = version
     writeFileSync(file, JSON.stringify(json, null, 2) + '\n')
     console.log(`已同步 ${p} → ${version}`)
   }

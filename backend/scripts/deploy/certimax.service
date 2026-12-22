@@ -7,9 +7,12 @@ Wants=network-online.target
 Type=simple
 User=certimax
 Group=certimax
-WorkingDirectory=/opt/certimax/app/backend
-EnvironmentFile=/opt/certimax/app/backend/.env
-ExecStart=/usr/bin/node src/server.js
+# 仓库布局：/opt/certimax/backend 与 /opt/certimax/frontend 同级，无 app/ 子目录。
+WorkingDirectory=/opt/certimax/backend
+EnvironmentFile=/opt/certimax/backend/.env
+# 走 dev.js 以保留 better-sqlite3 原生模块 ABI 探测（自动切换到兼容 Node）；
+# --no-watch 关闭开发热重载，适合生产。dev.js 会把 SIGTERM 转发给实际服务进程。
+ExecStart=/usr/bin/node scripts/dev.js --no-watch
 Restart=on-failure
 RestartSec=5
 KillSignal=SIGTERM

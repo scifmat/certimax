@@ -8,13 +8,27 @@ import { config, ensureRuntimeDirs } from '../src/config/index.js'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const migrationsDir = path.resolve(__dirname, '..', 'src', 'db', 'migrations')
 
+// 复制文件：优先 copyFileSync；受限文件系统（只读挂载/沙箱/某些网络盘）上
+// copy_file_range 可能被拦截抛 EPERM，此时降级为 readFileSync+writeFileSync。
+function copyFileRobust(src, dest) {
+  try {
+    fs.copyFileSync(src, dest)
+  } catch (e) {
+    if (e.code === 'EPERM' || e.code === 'ENOSYS' || e.code === 'EOPNOTSUPP') {
+      fs.writeFileSync(dest, fs.readFileSync(src))
+      return
+    }
+    throw e
+  }
+}
+
 // 迁移前备份数据库文件（简单复制，迁移场景服务未启动、无并发写）
 function backupBeforeMigrate() {
   const db = getDb()
   db.pragma('wal_checkpoint(TRUNCATE)')
   const stamp = nowISO().replace(/[:.]/g, '-')
   const backupPath = path.join(config.backupsDir, `pre-migrate-${stamp}.db`)
-  fs.copyFileSync(config.dbPath, backupPath)
+  copyFileRobust(config.dbPath, backupPath)
   return backupPath
 }
 

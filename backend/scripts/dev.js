@@ -38,6 +38,10 @@ function start(exe, label) {
   const child = spawn(exe, serverArgs, { cwd: backendRoot, stdio: 'inherit' })
   child.on('exit', (code) => process.exit(code ?? 0))
   child.on('error', (e) => { console.error('后端启动失败：', e.message); process.exit(1) })
+  // systemd/终端的停止信号转发给真正的服务进程，由其 graceful shutdown（server.js 处理 SIGTERM）
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    process.on(sig, () => { if (child.exitCode === null) { try { child.kill(sig) } catch {} } })
+  }
 }
 
 if (canLoadNative(process.execPath)) {
