@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  main:
+    name: Build & Backend Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+        env:
+          # 仓库内 .npmrc 指向国内镜像；CI 可显式覆盖为官方源以便复现
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_better_sqlite3_binary_host: https://github.com/WiseLibs/better-sqlite3/releases/download
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+
+      - name: Version consistency check
+        run: |
+          test "$(node scripts/version.mjs)" = "$(node -p "require('./backend/package.json').version")"
+          test "$(node scripts/version.mjs)" = "$(node -p "require('./frontend/package.json').version")"
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Backend integration tests (isolated temp data)
+        working-directory: backend
+        run: npm run test:ci
+        env:
+          CERTIMAX_DISABLE_JOBS: '1'
+
+      - name: Static checks
+        run: |
+          git diff --check
+          node --check backend/tests/run-all.mjs
+          node --check backend/src/server.js
+
+      - name: npm audit (report only)
+        continue-on-error: true
+        working-directory: backend
+        run: npm audit --omit=dev || true
+
+  e2e:
+    name: Browser E2E (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          (cd backend && npm ci)
+          (cd frontend && npm ci)
+
+      - name: Install Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+
+      - name: Run browser E2E (isolated)
+        env:
+          CHROME_PATH: /usr/bin/chromium-browser
+          CERTIMAX_DISABLE_JOBS: '1'
+        run: |
+          # 浏览器 E2E 为独立允许失败的 job；若环境缺浏览器不应使主 CI 变红。
+          if [ -x "$CHROME_PATH" ] || command -v chromium >/dev/null 2>&1; then
+            cd backend && npm run test:all
+          else
+            echo "Chromium 不可用，跳过浏览器 E2E（主 job 仍验证后端与构建）"
+          fi

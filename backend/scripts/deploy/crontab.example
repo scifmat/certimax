@@ -1,0 +1,11 @@
+# CertiMax 每日备份示例（备份目录建议位于另一磁盘）
+# 安装：crontab -e 中粘贴以下行（按实际路径调整）
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+TZ=Asia/Shanghai
+
+# 每天 02:30 执行备份；日志追加到 /opt/certimax/logs/backup.log
+30 2 * * * cd /opt/certimax/app/backend && node scripts/backup.js --scheduled >> /opt/certimax/logs/backup.log 2>&1
+
+# 每天 03:10 检查健康接口（可选，配合监控告警）
+10 3 * * * curl -fsS http://127.0.0.1:3000/api/health >> /opt/certimax/logs/health.log 2>&1

@@ -1,0 +1,50 @@
+{
+  "name": "certimax-backend",
+  "version": "1.0.0-alpha.01",
+  "private": true,
+  "description": "企业凭证台账管理系统 · 后端（Express + SQLite，单进程）",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "init-admin": "node scripts/init-admin.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
+    "test:auth": "node tests/integration/auth-flow.test.mjs",
+    "test:security": "node tests/integration/security.test.mjs",
+    "test:e2e": "node tests/integration/frontend-e2e.test.mjs",
+    "test:delivery-check": "node tests/delivery-check.mjs",
+    "test:phase1": "node tests/run-all.mjs --phase=1",
+    "test:phase2": "node tests/run-all.mjs --phase=2",
+    "test:phase3": "node tests/run-all.mjs --phase=3",
+    "test:phase4": "node tests/run-all.mjs --phase=4",
+    "test:phase5": "node tests/run-all.mjs --phase=5",
+    "test:phase6": "node tests/run-all.mjs --phase=6",
+    "test:qa": "node tests/run-all.mjs --phase=qa",
+    "test:all": "node tests/run-all.mjs --phase=all",
+    "test:r2": "node tests/run-all.mjs --phase=r2",
+    "test:ci": "node tests/run-all.mjs --phase=ci"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
+    "archiver": "^5.3.2",
+    "better-sqlite3": "^11.8.1",
+    "compression": "^1.7.5",
+    "cookie-parser": "^1.4.7",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "file-type": "^19.6.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.2",
+    "node-cron": "^3.0.3",
+    "pino": "^9.6.0",
+    "pino-http": "^10.4.0",
+    "unzipper": "^0.10.11",
+    "zod": "^3.24.1"
+  }
+}

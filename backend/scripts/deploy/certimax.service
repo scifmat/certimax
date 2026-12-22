@@ -1,0 +1,28 @@
+[Unit]
+Description=CertiMax Backend (Express + SQLite)
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=certimax
+Group=certimax
+WorkingDirectory=/opt/certimax/app/backend
+EnvironmentFile=/opt/certimax/app/backend/.env
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+StandardOutput=append:/opt/certimax/logs/stdout.log
+StandardError=append:/opt/certimax/logs/stderr.log
+
+# 基础加固（按实际需要调整）
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/certimax/data /opt/certimax/logs
+
+[Install]
+WantedBy=multi-user.target

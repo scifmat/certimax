@@ -1,0 +1,27 @@
+{
+  "name": "certimax-frontend",
+  "private": true,
+  "version": "1.0.0-alpha.01",
+  "description": "CertiMax 企业凭证台账管理系统 · 正式版前端（Vue 3 + Vite，对接真实后端接口）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:e2e": "node ../backend/tests/integration/phase5-e2e.test.mjs"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.1",
+    "axios": "^1.22.0",
+    "echarts": "^5.5.1",
+    "element-plus": "^2.9.1",
+    "pinia": "^2.3.0",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "vite": "^6.0.5"
+  }
+}

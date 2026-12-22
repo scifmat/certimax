@@ -1,0 +1,87 @@
+// Express 应用装配：中间件、路由、错误处理。
+// 请求链固定：参数校验 → 会话鉴权 → 功能权限 → 数据范围 → 业务处理 → 统一响应。
+import express from 'express'
+import helmet from 'helmet'
+import compression from 'compression'
+import cookieParser from 'cookie-parser'
+import path from 'node:path'
+import { config } from './config/index.js'
+import { requestLogger } from './utils/logger.js'
+import { authGate, optionalAuth } from './middleware/auth.js'
+import { apiLimiter, loginLimiter } from './middleware/rate-limit.js'
+import { notFoundHandler, errorHandler } from './middleware/error.js'
+import authRoutes from './modules/auth/routes.js'
+import usersRoutes from './modules/users/routes.js'
+import departmentsRoutes from './modules/departments/routes.js'
+import rolesRoutes from './modules/roles/routes.js'
+import grantsRoutes from './modules/vault/grants-routes.js'
+import credentialsRoutes from './modules/credentials/routes.js'
+import filesRoutes from './modules/files/routes.js'
+import vaultRoutes from './modules/vault/routes.js'
+import auditRoutes from './modules/audit/routes.js'
+import alertsRoutes from './modules/alerts/routes.js'
+import notificationsRoutes from './modules/notifications/routes.js'
+import dashboardRoutes from './modules/dashboard/routes.js'
+import renewalsRoutes from './modules/renewals/routes.js'
+import importExportRoutes from './modules/import-export/routes.js'
+import refRoutes from './modules/ref/routes.js'
+import configRoutes from './modules/config/routes.js'
+import { healthStatus } from './modules/health/service.js'
+import backupRoutes from './modules/backup/routes.js'
+import { logout } from './modules/auth/service.js'
+
+export function createApp() {
+  const app = express()
+  app.disable('x-powered-by')
+  app.set('trust proxy', config.trustProxy)
+
+  app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }))
+  app.use(compression())
+  app.use(express.json({ limit: '1mb' }))
+  app.use(cookieParser())
+  app.use(requestLogger)
+
+  // 健康检查（无需鉴权）
+  app.get('/api/health', (req, res) => {
+    const data = healthStatus()
+    res.status(data.status === 'up' ? 200 : 503).json({ code: 0, message: 'ok', data })
+  })
+
+  // 公开接口：登录（限流）。退出用 optionalAuth 挂在鉴权前，兼容令牌失效场景。
+  app.use('/api/auth', loginLimiter)
+  app.post('/api/auth/logout', optionalAuth, (req, res) => {
+    if (req.user) logout(req.sessionToken, req.user)
+    res.clearCookie('certimax_session', { path: '/' })
+    res.json({ code: 0, message: 'ok', data: { loggedOut: true } })
+  })
+  app.use('/api/auth', authRoutes)
+
+  // 以下所有接口需会话鉴权 + 强制改密放行 + 写接口自定义头
+  app.use('/api', apiLimiter)
+  app.use('/api', authGate)
+
+  app.use('/api/ref', refRoutes)
+  app.use('/api/config', configRoutes)
+  app.use('/api/backups', backupRoutes)
+  app.use('/api/credentials', credentialsRoutes)
+  app.use('/api/files', filesRoutes)
+  app.use('/api/users', usersRoutes)
+  app.use('/api/departments', departmentsRoutes)
+  app.use('/api/roles', rolesRoutes)
+  app.use('/api/vault', vaultRoutes)
+  app.use('/api/secret-grants', grantsRoutes)
+  app.use('/api/audit', auditRoutes)
+  app.use('/api/alerts', alertsRoutes)
+  app.use('/api/notifications', notificationsRoutes)
+  app.use('/api/dashboard', dashboardRoutes)
+  app.use('/api/renewals', renewalsRoutes)
+  app.use('/api/import-export', importExportRoutes)
+
+  // 静态前端（若由 Express 托管）
+  const distDir = path.resolve(config.backendRoot, '..', 'frontend', 'dist')
+  app.use(express.static(distDir))
+
+  app.use(notFoundHandler)
+  app.use(errorHandler)
+  return app
+}

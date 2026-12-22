@@ -1,0 +1,51 @@
+// 只读引用数据（需求 5.3.4 / 5.7）：任何已登录用户可读，仅返回最小字段，按角色数据范围过滤。
+// 管理接口 /api/users、/api/departments/tree 权限不变；引用数据不得返回账号、哈希、手机等敏感字段。
+import { getDb } from '../../db/index.js'
+import { deptTreeIds } from '../../middleware/scope.js'
+
+function scopeOf(user) {
+  const role = getDb().prepare('SELECT data_scope FROM roles WHERE id = ?').get(user.role_id)
+  return role ? role.data_scope : 'SELF'
+}
+
+/** 引用用户：id / name / dept_id / status / employment_status */
+export function refUsers(user) {
+  const db = getDb()
+  const scope = scopeOf(user)
+  const where = ["status = 'ENABLED'", "employment_status <> 'LEFT'"]
+  const params = []
+  if (scope === 'DEPT_TREE') {
+    const ids = deptTreeIds(user.dept_id)
+    where.push(`dept_id IN (${ids.map(() => '?').join(',')})`)
+    params.push(...ids)
+  } else if (scope === 'SELF') {
+    // 仅本人 + 本部门最小集
+    where.push('(id = ? OR dept_id = ?)')
+    params.push(user.id, user.dept_id)
+  }
+  return db.prepare(`SELECT id, name, dept_id, status, employment_status FROM users
+    WHERE ${where.join(' AND ')} ORDER BY dept_id, id`).all(...params)
+    .map((u) => ({ id: u.id, name: u.name, deptId: u.dept_id, status: u.status, employmentStatus: u.employment_status }))
+}
+
+/** 引用部门树：id / name / parent_id / manager_user_id / sort_order（必要字段） */
+export function refDepartmentTree(user) {
+  const db = getDb()
+  const scope = scopeOf(user)
+  let rows
+  if (scope === 'ALL') {
+    rows = db.prepare('SELECT id, name, parent_id, manager_user_id, sort_order FROM departments ORDER BY sort_order, id').all()
+  } else {
+    const ids = scope === 'DEPT_TREE' ? deptTreeIds(user.dept_id) : [user.dept_id]
+    rows = db.prepare(`SELECT id, name, parent_id, manager_user_id, sort_order FROM departments
+      WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY sort_order, id`).all(...ids)
+  }
+  const byId = new Map()
+  for (const r of rows) byId.set(r.id, { id: r.id, name: r.name, parentId: r.parent_id, managerUserId: r.manager_user_id, sortOrder: r.sort_order, children: [] })
+  const roots = []
+  for (const n of byId.values()) {
+    if (n.parentId && byId.has(n.parentId)) byId.get(n.parentId).children.push(n)
+    else roots.push(n)
+  }
+  return roots
+}

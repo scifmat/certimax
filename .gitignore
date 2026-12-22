@@ -1,0 +1,75 @@
+# ===== 本地私有目录（不随仓库分发）=====
+docs/
+prototype/
+resourc-preparation/
+.dumate/
+.workbuddy/
+docs/test-evidence*/
+test-evidence*/
+
+# ===== 开发环境启动脚本（本地便利工具，不入库）=====
+启动开发环境.bat
+启动开发环境.ps1
+dev-launcher.mjs
+start-dev.bat
+**/start-dev.bat
+backend/scripts/dev.js
+
+# ===== 依赖与构建产物 =====
+**/node_modules/
+**/dist/
+**/build/
+**/.vite/
+
+# ===== 环境变量（含密钥，绝不入库）=====
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# ===== 运行时数据：数据库 / 密钥 / 备份 / 引导文件 / 附件 =====
+**/data/
+**/logs/
+**/temp/
+**/backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+**/keys/
+master.key
+admin-initial-password.txt
+*.zip
+*.zip.enc
+*.bak
+*.log
+
+# ===== 测试临时产物 =====
+**/test-results/
+**/playwright-report/
+**/.playwright/
+**/coverage/
+*.tmp
+*.tmp.*
+
+# ===== IDE / 编辑器 / 操作系统 =====
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+*.lnk
+
+# ===== 其它 =====
+*.pid
+*.seed
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

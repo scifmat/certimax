@@ -1,0 +1,191 @@
+/* CertiMax 原型全局样式：专业、克制、信息密度适中的企业级工作台 */
+:root {
+  --cm-primary: #2456d6;
+  --cm-primary-soft: #eaf0fd;
+  --cm-sidebar-bg: #0f1c33;
+  --cm-sidebar-hover: #17294a;
+  --cm-sidebar-active: #1f3a6e;
+  --cm-page-bg: #f2f4f8;
+  --cm-text: #1f2733;
+  --cm-text-secondary: #5b6676;
+  --cm-border: #e3e7ee;
+  --cm-success: #2f9e6b;
+  --cm-success-soft: #e9f6ef;
+  --cm-warning: #c77a12;
+  --cm-warning-soft: #fdf3e2;
+  --cm-danger: #cf4040;
+  --cm-danger-soft: #fdecec;
+  --cm-info: #5b6676;
+  --cm-info-soft: #eef1f5;
+  --el-color-primary: #2456d6;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: 'Microsoft YaHei', 'PingFang SC', -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  color: var(--cm-text);
+  background: var(--cm-page-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 通用容器 ---------- */
+.cm-card {
+  background: #fff;
+  border: 1px solid var(--cm-border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.cm-card + .cm-card {
+  margin-top: 12px;
+}
+
+.cm-filter-card {
+  background: #fff;
+  border: 1px solid var(--cm-border);
+  border-radius: 8px;
+  padding: 16px 16px 4px;
+  margin-bottom: 12px;
+}
+
+.cm-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cm-toolbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-section-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-muted {
+  color: var(--cm-text-secondary);
+}
+
+.cm-small {
+  font-size: 12px;
+}
+
+.cm-mono {
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.cm-link {
+  color: var(--cm-primary);
+  cursor: pointer;
+}
+
+.cm-link:hover {
+  text-decoration: underline;
+}
+
+.cm-danger-text {
+  color: var(--cm-danger);
+}
+
+.cm-warning-text {
+  color: var(--cm-warning);
+}
+
+.cm-success-text {
+  color: var(--cm-success);
+}
+
+.cm-mask {
+  letter-spacing: 2px;
+  color: #8a94a3;
+  font-family: Consolas, 'Courier New', monospace;
+}
+
+.cm-pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.cm-kv {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 8px 16px;
+  align-items: start;
+}
+
+.cm-kv .cm-k {
+  color: var(--cm-text-secondary);
+}
+
+.cm-kv .cm-v {
+  word-break: break-all;
+}
+
+.cm-empty-tip {
+  padding: 28px 0;
+  text-align: center;
+  color: var(--cm-text-secondary);
+}
+
+/* 逾期行、到期高亮 */
+.cm-row-overdue td {
+  background: #fff6f6 !important;
+}
+
+.cm-cell-expired {
+  color: var(--cm-danger);
+  font-weight: 600;
+}
+
+.cm-cell-urgent {
+  color: #d9531e;
+  font-weight: 600;
+}
+
+.cm-cell-warning {
+  color: var(--cm-warning);
+}
+
+/* 表格紧凑化 */
+.el-table .cell {
+  line-height: 1.5;
+}
+
+.el-table th.el-table__cell {
+  background: #f5f7fa;
+  color: #3b4656;
+  font-weight: 600;
+}
+
+/* 描述列表 */
+.el-descriptions__label {
+  color: var(--cm-text-secondary);
+}
+
+/* 演示条 */
+.cm-demo-tag {
+  background: #fff7e6;
+  border: 1px solid #ffd591;
+  color: #ad6800;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
