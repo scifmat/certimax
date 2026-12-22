@@ -1,6 +1,11 @@
 // 阶段 6 前端 E2E：登录 → 备份管理（触发/下载/校验/删除）→ 系统配置保存并见审计 → 无 Web 恢复入口。
 import { chromium } from 'playwright-core'
+import { existsSync } from 'node:fs'
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+if (!existsSync(CHROME)) {
+  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
+  process.exit(1)
+}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const PWD = process.env.ADMIN_PWD || 'Phase6@Root2026!'
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })

@@ -1,7 +1,7 @@
 # CertiMax · 企业凭证台账管理系统
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/certimax/certimax/actions/workflows/ci.yml/badge.svg)](https://github.com/certimax/certimax/actions/workflows/ci.yml)
+[![CI](https://github.com/scifmat/certimax/actions/workflows/ci.yml/badge.svg)](https://github.com/scifmat/certimax/actions/workflows/ci.yml)
 
 CertiMax 是一个单机部署的企业凭证台账管理系统，统一管理**资质证照、员工个人证书、CA 数字证书、平台账号凭据**四类凭证，覆盖到期预警、站内通知、续期工作流、敏感信息保险库与全量审计。
 
@@ -92,7 +92,48 @@ CERTIMAX_DATA_DIR=./data-dev CERTIMAX_BOOTSTRAP_DIR=./data-dev/bootstrap node sc
 `/opt/certimax/data`、`/opt/certimax/logs`（模板已按此布局）。
 
 **内网 HTTP 必读**：若通过局域网 IP 或 `http://` 访问（非 HTTPS），必须在 `.env` 设置
-`CERTIMAX_COOKIE_SECURE=0`，否则登录 Cookie 不生效、后续接口返回 401。公网 HTTPS 保持默认 1。
+`CERTIMAX_COOKIE_SECURE=0`，否则登录 Cookie 不生效、后续接口返回 401；此时 HSTS 头也会自动关闭。
+公网 HTTPS 保持默认 1。
+
+### Ubuntu 生产部署清单（systemd）
+
+以下命令需具有 root 权限（在真实 Ubuntu 裸机上执行；VM 沙箱环境可能无法提权）：
+
+```bash
+# 1. 创建专用系统用户/组
+sudo useradd --system --home /opt/certimax --shell /usr/sbin/nologin certimax
+
+# 2. 放置源码（仓库解压后 backend/ 与 frontend/ 同级，无 app/ 层）
+sudo mkdir -p /opt/certimax
+sudo cp -r <仓库内容> /opt/certimax/
+cd /opt/certimax
+
+# 3. 安装依赖并构建前端
+(cd backend && npm ci --omit=dev)
+(cd frontend && npm ci && npm run build)
+
+# 4. 准备 .env（按实际修改：端口、数据目录、主密钥、Cookie Secure 等）
+sudo cp backend/.env.example backend/.env
+sudo vi backend/.env
+
+# 5. 创建数据/日志目录并授权
+sudo mkdir -p /opt/certimax/data /opt/certimax/logs
+sudo chown -R certimax:certimax /opt/certimax
+
+# 6. 安装并启动 systemd 服务（模板已按上述路径配置）
+sudo cp backend/scripts/deploy/certimax.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now certimax
+
+# 7. 健康检查
+curl -fsS http://127.0.0.1:3000/api/health
+```
+
+> 说明：`backend/.env.example` 中 `CERTIMAX_DATA_DIR`/`CERTIMAX_LOG_DIR` 为绝对路径，
+> 可直接覆盖；相对路径以 `backend/` 为基准。首次启动会自动生成主密钥、执行迁移并创建管理员，
+> 随机初始密码写入 `data/bootstrap/admin-initial-password.txt`。
+> `certimax.service` 通过 `scripts/dev.js --no-watch` 启动以保留原生模块 ABI 探测。
+> 程序不在仓库内保存任何真实密码/密钥；升级前先备份数据目录。
 
 ## 环境变量（关键项，不含真实值）
 

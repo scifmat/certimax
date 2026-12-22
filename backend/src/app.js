@@ -35,7 +35,13 @@ export function createApp() {
   app.disable('x-powered-by')
   app.set('trust proxy', config.trustProxy)
 
-  app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }))
+  // 生产 HTTPS 由 cookieSecure 决定；内网纯 HTTP（cookieSecure=false）关闭 HSTS，
+  // 否则浏览器缓存 HSTS 后会对局域网 HTTP 主机强制升级 HTTPS 导致无法访问。
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: false,
+    hsts: config.cookieSecure ? undefined : false
+  }))
   app.use(compression())
   app.use(express.json({ limit: '1mb' }))
   app.use(cookieParser())

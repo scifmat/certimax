@@ -3,7 +3,12 @@
 import { chromium } from 'playwright-core'
 import ExcelJS from 'exceljs'
 
+import { existsSync } from 'node:fs'
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+if (!existsSync(CHROME)) {
+  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
+  process.exit(1)
+}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const API = process.env.API_URL || 'http://127.0.0.1:3000'
 const PWD = process.env.ADMIN_PWD || 'Phase5@Pass2026!'

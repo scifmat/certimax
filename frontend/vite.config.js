@@ -75,7 +75,10 @@ export default defineConfig({
   },
   build: {
     chunkSizeWarningLimit: 2500,
-    publicDir: false, // 由 certimax-copy-public-robust 插件在 closeBundle 时复制
+    // Vite 6.x 关闭内置 public 复制的正确开关是 build.copyPublicDir；
+    // 顶层 publicDir 必须保留（支持 SFC 中 src="/logo.png" 解析）。
+    // 由 certimax-copy-public-robust 插件在 closeBundle 时降级复制。
+    copyPublicDir: false,
     outDir: 'dist'
   }
 })

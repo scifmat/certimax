@@ -1,6 +1,11 @@
 // 第二轮修复前端 E2E：批量归档生效、逾期天数、敏感标签、导入中文名/错误明细、配置说明、无演示残留。
 import { chromium } from 'playwright-core'
+import { existsSync } from 'node:fs'
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+if (!existsSync(CHROME)) {
+  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
+  process.exit(1)
+}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const API = process.env.API_URL || 'http://127.0.0.1:3000'
 const PWD = process.env.ADMIN_PWD || 'R2E2E@Root2026!'

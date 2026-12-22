@@ -98,23 +98,29 @@ jobs:
           (cd backend && npm ci)
           (cd frontend && npm ci)
 
-      - name: Install Chromium
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
+      - name: Install Playwright Chromium
+        working-directory: backend
+        run: npx playwright install chromium --with-deps
 
       - name: Run browser E2E (isolated)
         env:
           CERTIMAX_DISABLE_JOBS: '1'
         run: |
           # 浏览器 E2E 为独立允许失败的 job；只跑 8 个浏览器场景，不重复后端集成测试。
-          # 优先用系统 chromium，其次 chromium-browser；测试脚本通过 CHROME_PATH 读取。
-          if command -v chromium >/dev/null 2>&1; then
-            echo "CHROME_PATH=$(command -v chromium)" >> "$GITHUB_ENV"
-          elif command -v chromium-browser >/dev/null 2>&1; then
-            echo "CHROME_PATH=$(command -v chromium-browser)" >> "$GITHUB_ENV"
-          else
+          # 关键：CHROME_PATH 必须在本 step 内 export 才能传给同一 step 的 npm run
+          # （>> $GITHUB_ENV 只对后续 step 生效，曾导致测试仍回退到 Windows 默认路径）。
+          set -e
+          CHROME_BIN=""
+          for c in chromium chromium-browser google-chrome; do
+            if command -v "$c" >/dev/null 2>&1; then CHROME_BIN="$(command -v "$c")"; break; fi
+          done
+          if [ -z "$CHROME_BIN" ]; then
+            CHROME_BIN="$(find "$HOME/.cache/ms-playwright" -type f -name headless_shell -o -name chrome 2>/dev/null | head -1 || true)"
+          fi
+          if [ -z "$CHROME_BIN" ]; then
             echo "Chromium 不可用，跳过浏览器 E2E（主 job 仍验证后端与构建）"
             exit 0
           fi
+          echo "Using CHROME_PATH=$CHROME_BIN"
+          export CHROME_PATH="$CHROME_BIN"
           cd backend && npm run test:e2e:all

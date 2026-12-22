@@ -9,6 +9,29 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.04] - 2026-12-22
+
+### Fixed
+
+- **CI 浏览器 E2E job 仍失败（CHROME_PATH 未传递）**：`>> $GITHUB_ENV` 只对后续 step 生效，
+  导致同一 step 内 `npm run test:e2e:all` 读不到 `CHROME_PATH` 而回退到 Windows 默认路径。
+  改为在本 step 内 `export CHROME_PATH`，并优先用 `npx playwright install chromium --with-deps`
+  安装的浏览器；E2E 脚本增加浏览器路径存在性校验，缺失时给出明确提示。
+- **P0-2 前端生产构建失败**：`vite.config.js` 把 `publicDir:false` 写在 `build` 下，
+  Vite 6.x 不识别（应读 `build.copyPublicDir`），受限文件系统上内置 copyDir 触发 EPERM。
+  改为 `build.copyPublicDir:false`，保留顶层 `publicDir` 以支持 `/logo.png` 解析。
+- **P1-3 恢复脚本 EPERM 与数据丢失窗口**：新增公共工具 `src/utils/fs-robust.js`
+  （`copyFileRobust`/`copyDirRobust`），`restore.js` 与 `migrate.js` 统一复用；
+  恢复时先把快照复制为 staged 文件并校验可读，再原子替换原库，失败回滚，避免"原库已移走、新库未写入"。
+- **P2-5 内网 HTTP 仍下发 HSTS**：`app.js` 按 `config.cookieSecure` 控制 helmet hsts，
+  `CERTIMAX_COOKIE_SECURE=0` 时关闭 HSTS（已验证响应头消失）。
+- **P2-6 README CI 徽章**：`certimax/certimax` → `scifmat/certimax`。
+
+### Added
+
+- README 增加「Ubuntu 生产部署清单（systemd）」：创建 `certimax` 用户、复制 `.env`、
+  目录授权、`systemctl` 启停与健康检查的完整命令序列。
+
 ## [1.0.0-alpha.03] - 2026-12-22
 
 ### Fixed

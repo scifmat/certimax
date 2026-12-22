@@ -1,6 +1,11 @@
 // QA 报告前端回归：P0-01 引用下拉、P1-01 路由守卫、P2-02 选择器、P2-08 铃铛跳转、P2-11 演示入口、P3 占位。
 import { chromium } from 'playwright-core'
+import { existsSync } from 'node:fs'
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+if (!existsSync(CHROME)) {
+  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
+  process.exit(1)
+}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const PWD = process.env.ADMIN_PWD || 'QaE2E@Root2026!'
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })

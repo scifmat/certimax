@@ -6,11 +6,13 @@ import crypto from 'node:crypto'
 import archiver from 'archiver'
 import unzipper from 'unzipper'
 import { fileURLToPath } from 'node:url'
+import Database from 'better-sqlite3'
 import { config, ensureRuntimeDirs } from '../src/config/index.js'
 import { getDb, closeDb, audit, nowISO } from '../src/db/index.js'
 import { fileSha256 } from '../src/modules/backup/service.js'
 import { isEncrypted, decryptFile } from '../src/modules/backup/crypto.js'
 import { assertVaultIntegrity } from '../src/utils/crypto.js'
+import { copyFileRobust, copyDirRobust } from '../src/utils/fs-robust.js'
 
 function fail(msg) { console.error('[restore] 失败：' + msg); process.exit(1) }
 
@@ -73,15 +75,46 @@ async function main() {
 
   // 关闭数据库连接后替换文件（避免 WAL 句柄残留）
   closeDb()
+  // 先把快照复制成"待替换"临时文件并校验可读，成功后才 rename 原库、原子替换：
+  // 避免"原库已移走、新库复制失败"导致数据库缺失的数据丢失窗口。
+  const stagedDb = path.join(config.dataDir, 'restore-staged-' + Date.now() + '.db')
+  try {
+    copyFileRobust(snapshot, stagedDb)
+    // 校验 staged 文件可读且非空
+    const st = fs.statSync(stagedDb)
+    if (!st.size) throw new Error('恢复暂存数据库文件为空')
+    const probe = new Database(stagedDb, { readonly: true })
+    probe.prepare('SELECT COUNT(*) FROM sqlite_master').get()
+    probe.close()
+  } catch (e) {
+    try { fs.unlinkSync(stagedDb) } catch {}
+    fail(`恢复暂存数据库失败，原库未被修改：${e.message}`)
+  }
   for (const suffix of ['', '-wal', '-shm']) {
     const f = config.dbPath + suffix
     if (fs.existsSync(f)) fs.renameSync(f, path.join(tmpRoot, `previous${suffix || '.db'}`))
   }
-  fs.copyFileSync(snapshot, config.dbPath)
+  try {
+    fs.renameSync(stagedDb, config.dbPath)
+  } catch (e) {
+    // rename 失败则回滚：把原库移回
+    for (const suffix of ['', '-wal', '-shm']) {
+      const prev = path.join(tmpRoot, `previous${suffix || '.db'}`)
+      if (fs.existsSync(prev)) fs.renameSync(prev, config.dbPath + suffix)
+    }
+    try { fs.unlinkSync(stagedDb) } catch {}
+    fail(`恢复替换数据库失败，已回滚原库：${e.message}`)
+  }
   if (fs.existsSync(path.join(tmpRoot, 'uploads'))) {
     const oldUploads = path.join(tmpRoot, 'previous-uploads')
     if (fs.existsSync(config.uploadsDir)) fs.renameSync(config.uploadsDir, oldUploads)
-    fs.cpSync(path.join(tmpRoot, 'uploads'), config.uploadsDir, { recursive: true })
+    try {
+      copyDirRobust(path.join(tmpRoot, 'uploads'), config.uploadsDir)
+    } catch (e) {
+      // 附件复制失败：回滚 uploads
+      if (fs.existsSync(oldUploads) && !fs.existsSync(config.uploadsDir)) fs.renameSync(oldUploads, config.uploadsDir)
+      fail(`恢复附件失败：${e.message}`)
+    }
   }
   console.log('[restore] 数据库与附件已替换，主密钥未改动')
 
