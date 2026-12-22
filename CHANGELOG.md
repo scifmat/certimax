@@ -9,6 +9,22 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.03] - 2026-12-22
+
+### Fixed
+
+- **CI 浏览器 E2E job 失败红叉**：8 个 E2E 测试文件此前硬编码本机绝对路径
+  `file:///E:/xiangmu/certimax/prototype/node_modules/playwright-core/index.mjs`，
+  Linux runner 上导入失败。现改为从 `playwright-core` 包导入（已加入 backend devDependencies），
+  并将 `CHROME_PATH` 改为环境变量可覆盖（本机 Chrome / CI Chromium）。
+- CI e2e job 改用新增的 `npm run test:e2e:all`（`--phase=e2e`，仅 8 个浏览器场景），
+  不再跑全量 `test:all` 重复后端测试；job 保持 `continue-on-error`，不影响主 CI 结果。
+- **阶段 5 E2E 偶发点击超时**：日期选择器弹层偶发遮挡"确认完成"按钮，改为先失焦关闭弹层再点击，消除 flaky。
+
+### Changed
+
+- `run-all.mjs` 新增 `--phase=e2e`（跳过交付库校验，供 CI 独立 job 使用）；`package.json` 新增 `test:e2e:all`。
+
 ## [1.0.0-alpha.02] - 2026-12-22
 
 ### Fixed

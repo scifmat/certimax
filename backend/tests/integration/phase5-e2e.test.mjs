@@ -1,9 +1,9 @@
 // 阶段 5 前端联调 E2E：登录→续期闭环→回写/变更历史→通知→仪表盘→导入→导出→审计。
 // 前置：后端（测试库）+ 前端 dev 均已启动；无注册/邮件入口；无控制台错误。
-import { chromium } from 'file:///E:/xiangmu/certimax/prototype/node_modules/playwright-core/index.mjs'
+import { chromium } from 'playwright-core'
 import ExcelJS from 'exceljs'
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const API = process.env.API_URL || 'http://127.0.0.1:3000'
 const PWD = process.env.ADMIN_PWD || 'Phase5@Pass2026!'
@@ -97,6 +97,10 @@ try {
   const dateInput = vdlg.locator('input[placeholder*="新到期日"]').first()
   if (await dateInput.count()) await dateInput.fill('2028-06-30')
   else await vdlg.locator('input[type=text]').first().fill('2028-06-30')
+  // 日期选择器弹层可能遮挡"确认完成"按钮：点击标题让输入框失焦、关闭弹层，再正常点击触发校验
+  await dateInput.blur().catch(() => {})
+  await vdlg.locator('.el-dialog__title').click().catch(() => {})
+  await page.waitForTimeout(300)
   await vdlg.getByRole('button', { name: '确认完成' }).click(); await page.waitForTimeout(1000)
   st = await api(`/renewals/${taskId}`)
   ck('验证完成状态=已完成', st.data?.status === 'COMPLETED', st.data?.status)

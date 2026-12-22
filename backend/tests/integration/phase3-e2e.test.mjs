@@ -1,7 +1,7 @@
 // 阶段 3 前端联调 E2E：登录→凭证详情上传附件→预览/下载→删除→保险库录入→授权→二次确认查看→审计→导出。
-import { chromium } from 'file:///E:/xiangmu/certimax/prototype/node_modules/playwright-core/index.mjs'
+import { chromium } from 'playwright-core'
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const BASE = process.env.FRONTEND_URL || 'http://localhost:5173'
 const PWD = process.env.ADMIN_PWD || 'Phase3@Pass2026!'
 

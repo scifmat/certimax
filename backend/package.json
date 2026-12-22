@@ -1,6 +1,6 @@
 {
   "name": "certimax-backend",
-  "version": "1.0.0-alpha.02",
+  "version": "1.0.0-alpha.03",
   "private": true,
   "description": "企业凭证台账管理系统 · 后端（Express + SQLite，单进程）",
   "type": "module",
@@ -27,7 +27,8 @@
     "test:qa": "node tests/run-all.mjs --phase=qa",
     "test:all": "node tests/run-all.mjs --phase=all",
     "test:r2": "node tests/run-all.mjs --phase=r2",
-    "test:ci": "node tests/run-all.mjs --phase=ci"
+    "test:ci": "node tests/run-all.mjs --phase=ci",
+    "test:e2e:all": "node tests/run-all.mjs --phase=e2e"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",
@@ -46,5 +47,8 @@
     "pino-http": "^10.4.0",
     "unzipper": "^0.10.11",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.49.1"
   }
 }

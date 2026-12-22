@@ -99,6 +99,7 @@ INIT_ADMIN_PASSWORD='Init@Pass2026!X' npm run test:e2e
 cd backend
 npm run test:all        # 全量回归（阶段 1–6 + QA + R2，共 20 个场景）
 npm run test:ci         # CI 后端可重复部分（跳过交付库校验、不含浏览器 E2E）
+npm run test:e2e:all    # 仅浏览器 E2E（CI 独立 job，需 CHROME_PATH/Chromium）
 npm run test:phase5     # 仅阶段 5（含前端构建）
 npm run test:delivery-check   # 仅校验交付库基线
 ```

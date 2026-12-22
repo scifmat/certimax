@@ -1,7 +1,7 @@
 // 阶段 2 前端联调 E2E：登录→台账列表→新建四类凭证→详情→编辑→归档→恢复→批量。
-import { chromium } from 'file:///E:/xiangmu/certimax/prototype/node_modules/playwright-core/index.mjs'
+import { chromium } from 'playwright-core'
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const BASE = process.env.FRONTEND_URL || 'http://localhost:5173'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
 const NEW_PWD = 'Cred@Web2026!X'

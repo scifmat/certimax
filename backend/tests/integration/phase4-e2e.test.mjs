@@ -1,7 +1,7 @@
 // 阶段 4 前端联调 E2E：登录→仪表盘图表→点图跳列表→铃铛→通知中心→规则保存→手动执行→新通知。
-import { chromium } from 'file:///E:/xiangmu/certimax/prototype/node_modules/playwright-core/index.mjs'
+import { chromium } from 'playwright-core'
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const BASE = process.env.FRONTEND_URL || 'http://localhost:5173'
 const PWD = process.env.ADMIN_PWD || 'Phase4@Pass2026!'
 

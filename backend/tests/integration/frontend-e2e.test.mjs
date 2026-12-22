@@ -1,5 +1,5 @@
 // 前端联调 E2E：走真实后端，验证登录→强制改密→重新登录→工作台→菜单权限闭环。
-import { chromium } from 'file:///E:/xiangmu/certimax/prototype/node_modules/playwright-core/index.mjs'
+import { chromium } from 'playwright-core'
 
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 const BASE = process.env.FRONTEND_URL || 'http://localhost:5173'

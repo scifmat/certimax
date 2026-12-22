@@ -105,12 +105,16 @@ jobs:
 
       - name: Run browser E2E (isolated)
         env:
-          CHROME_PATH: /usr/bin/chromium-browser
           CERTIMAX_DISABLE_JOBS: '1'
         run: |
-          # 浏览器 E2E 为独立允许失败的 job；若环境缺浏览器不应使主 CI 变红。
-          if [ -x "$CHROME_PATH" ] || command -v chromium >/dev/null 2>&1; then
-            cd backend && npm run test:all
+          # 浏览器 E2E 为独立允许失败的 job；只跑 8 个浏览器场景，不重复后端集成测试。
+          # 优先用系统 chromium，其次 chromium-browser；测试脚本通过 CHROME_PATH 读取。
+          if command -v chromium >/dev/null 2>&1; then
+            echo "CHROME_PATH=$(command -v chromium)" >> "$GITHUB_ENV"
+          elif command -v chromium-browser >/dev/null 2>&1; then
+            echo "CHROME_PATH=$(command -v chromium-browser)" >> "$GITHUB_ENV"
           else
             echo "Chromium 不可用，跳过浏览器 E2E（主 job 仍验证后端与构建）"
+            exit 0
           fi
+          cd backend && npm run test:e2e:all

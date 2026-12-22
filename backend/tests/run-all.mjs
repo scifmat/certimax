@@ -16,7 +16,7 @@ const args = process.argv.slice(2)
 const phaseArg = args.find((a) => a.startsWith('--phase='))?.split('=')[1] || 'all'
 const keepTemp = args.includes('--keep-temp')
 // CI 模式：无本地交付库，跳过 delivery-check；只跑后端可重复集成测试（不含浏览器 E2E）
-const ciMode = args.includes('--ci') || phaseArg === 'ci'
+const ciMode = args.includes('--ci') || phaseArg === 'ci' || phaseArg === 'e2e'
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'certimax-regression-'))
 let backendPort = 3100
@@ -192,7 +192,7 @@ async function main() {
   }
 
   const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2']
-    : phaseArg === 'ci' ? ['ci'] : [phaseArg]
+    : phaseArg === 'ci' ? ['ci'] : phaseArg === 'e2e' ? ['e2e'] : [phaseArg]
   try {
     if (phases.includes('1')) {
       await runScenario({ name: 'phase1-auth', testFile: 'tests/integration/auth-flow.test.mjs' })
@@ -233,6 +233,17 @@ async function main() {
     // r2-fixes 自行完成强制改密（不预改），保持初始密码给测试脚本
     await runScenario({ name: 'r2-fixes', testFile: 'tests/integration/r2-fixes.test.mjs' })
     await runScenario({ name: 'r2-e2e', testFile: 'tests/integration/r2-e2e.test.mjs', needsFrontend: true, adminPwd: 'R2E2E@Root2026!' })
+  }
+  if (phases.includes('e2e')) {
+    // 仅浏览器 E2E 场景（CI 独立 job 使用）；需前端 dev + Chromium（CHROME_PATH 可覆盖）
+    await runScenario({ name: 'e2e-phase1', testFile: 'tests/integration/frontend-e2e.test.mjs', needsFrontend: true })
+    await runScenario({ name: 'e2e-phase2', testFile: 'tests/integration/credentials-e2e.test.mjs', needsFrontend: true })
+    await runScenario({ name: 'e2e-phase3', testFile: 'tests/integration/phase3-e2e.test.mjs', needsFrontend: true, adminPwd: 'Phase3@Pass2026!' })
+    await runScenario({ name: 'e2e-phase4', testFile: 'tests/integration/phase4-e2e.test.mjs', needsFrontend: true, adminPwd: 'Phase4@Pass2026!', seedCount: 3 })
+    await runScenario({ name: 'e2e-phase5', testFile: 'tests/integration/phase5-e2e.test.mjs', needsFrontend: true, adminPwd: 'Phase5@Pass2026!' })
+    await runScenario({ name: 'e2e-phase6', testFile: 'tests/integration/phase6-e2e.test.mjs', needsFrontend: true, adminPwd: 'Phase6@Root2026!' })
+    await runScenario({ name: 'e2e-qa', testFile: 'tests/integration/qa-e2e.test.mjs', needsFrontend: true, adminPwd: 'QaE2E@Root2026!', seedCount: 2 })
+    await runScenario({ name: 'e2e-r2', testFile: 'tests/integration/r2-e2e.test.mjs', needsFrontend: true, adminPwd: 'R2E2E@Root2026!' })
   }
   if (phases.includes('ci')) {
     // 后端可重复集成测试：不含浏览器 E2E、不依赖本地交付库
