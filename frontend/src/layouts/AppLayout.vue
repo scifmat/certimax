@@ -7,10 +7,6 @@
         <div class="cm-logo-text">
           <div class="cm-logo-brand">
             <span class="cm-logo-name">CertiMax</span>
-            <span class="cm-logo-version" :title="`版本 ${displayVersion()}`">
-              <el-icon><InfoFilled /></el-icon>
-              <span>{{ displayVersion() }}</span>
-            </span>
           </div>
           <div class="cm-logo-sub">企业凭证台账管理系统</div>
         </div>
@@ -166,7 +162,6 @@ import { HomeFilled, Document, RefreshRight, Bell, Switch, Setting, Search, Arro
 import { useSessionStore } from '@/stores/session'
 import { notificationsApi } from '@/api/notifications'
 import { formatDateTime } from '@/utils/date'
-import { displayVersion } from '@/utils/version'
 import { validatePassword } from '@/utils/password-rules'
 import StatusTag from '@/components/StatusTag.vue'
 
@@ -374,30 +369,6 @@ onBeforeUnmount(() => {
   color: #fff;
   letter-spacing: 0.2px;
   line-height: 1.3;
-}
-
-.cm-logo-version {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 10px;
-  line-height: 1;
-  padding: 3px 5px;
-  border-radius: 4px;
-  color: #c2cde0;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.cm-logo-version .el-icon {
-  font-size: 11px;
-  margin-right: 1px;
-}
-
-.cm-logo-alpha {
-  color: #ffb648;
-  font-weight: 600;
-  margin-left: 2px;
 }
 
 .cm-logo-sub {

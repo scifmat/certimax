@@ -61,6 +61,18 @@ npm run dev                      # http://localhost:5173，/api 代理到 3000
 `backend/data/bootstrap/admin-initial-password.txt`（若通过 `CERTIMAX_ADMIN_PASSWORD` 指定则不生成）。
 首次登录强制改密。Windows 下可使用本地一键启动脚本（不随仓库分发）；失败时窗口会显示原因。
 
+**本地演示数据（可选）**：仓库默认交付库保持干净（业务表 0 行）。如需带数据的试用环境，在独立目录生成演示库：
+
+```bash
+cd backend
+rm -rf data-dev
+CERTIMAX_DATA_DIR=./data-dev CERTIMAX_BOOTSTRAP_DIR=./data-dev/bootstrap node scripts/seed-dev.mjs
+```
+
+该脚本写入四类凭证（19 条）、多状态续期任务、通知、审计、加密敏感信息与附件；演示账号 `admin` / `DZUemth324*@`
+（首次登录不强制改密）。本地一键启动器默认使用 `backend/data-dev`（若存在），从而直接展示数据；
+显式设置 `CERTIMAX_DATA_DIR` 可覆盖（测试/CI 始终使用独立临时目录）。
+
 ### 生产环境
 
 生产形态为 Ubuntu 22.04/24.04 裸机 + Node.js 22 + systemd + Nginx，模板见

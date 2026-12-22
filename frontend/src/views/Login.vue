@@ -1,24 +1,48 @@
 <template>
   <div class="cm-login">
     <div class="cm-login-brand">
-      <div class="cm-login-logo">
-        <img class="cm-login-mark" src="/logo.png" alt="企业凭证台账管理系统" />
-        <div>
-          <div class="cm-login-name">企业凭证台账管理系统</div>
-          <div class="cm-login-sub">CertiMax · 企业凭证台账管理系统</div>
+      <div class="cm-login-glow"></div>
+      <div class="cm-login-brand-inner">
+        <div class="cm-login-logo">
+          <img class="cm-login-mark" src="/logo.png" alt="CertiMax" />
+          <div>
+            <div class="cm-login-name">CertiMax</div>
+            <div class="cm-login-sub">企业凭证台账管理系统</div>
+          </div>
+        </div>
+
+        <div class="cm-login-pitch">
+          <div class="cm-login-eyebrow">ENTERPRISE CREDENTIAL GOVERNANCE</div>
+          <h2>凭证全生命周期<br />合规管控平台</h2>
+          <p>统一登记、智能预警、闭环续期、全程可审计——让每一份凭证都在管控之中。</p>
+          <div class="cm-login-features">
+            <div class="cm-login-feature">
+              <span class="cm-login-feature-icon">◈</span>
+              <div><b>四类凭证统一台账</b><small>资质证照 · 个人证书 · CA 证书 · 平台账号</small></div>
+            </div>
+            <div class="cm-login-feature">
+              <span class="cm-login-feature-icon">◷</span>
+              <div><b>多级到期智能预警</b><small>五级预警直达责任人与经办人</small></div>
+            </div>
+            <div class="cm-login-feature">
+              <span class="cm-login-feature-icon">↻</span>
+              <div><b>续期流程闭环管理</b><small>任务 · 证据 · 到期日自动回写</small></div>
+            </div>
+            <div class="cm-login-feature">
+              <span class="cm-login-feature-icon">◇</span>
+              <div><b>敏感信息加密审计</b><small>AES-256-GCM 加密，查看全程留痕</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cm-login-foot">
+          <span>© {{ currentYear }} CertiMax Contributors</span>
+          <span class="cm-login-foot-sep">·</span>
+          <span class="cm-login-version" :title="`版本 ${displayVersion()}`">
+            <el-icon><InfoFilled /></el-icon>{{ displayVersion() }}
+          </span>
         </div>
       </div>
-      <div class="cm-login-pitch">
-        <h2>把有效期、归属关系与续期动作绑在一起</h2>
-        <p>到期之前有人知道、有人行动、有记录可查。</p>
-        <ul>
-          <li>资质证照、员工个人证书、CA 数字证书、平台账号凭据统一台账</li>
-          <li>多级到期预警，站内通知直达责任人与经办人</li>
-          <li>续期任务闭环：状态、证据、到期日回写</li>
-          <li>敏感信息加密存储，默认脱敏，查看全程审计</li>
-        </ul>
-      </div>
-      <div class="cm-login-foot">企业凭证台账管理系统 · {{ displayVersion() }} · 单机部署</div>
     </div>
 
     <div class="cm-login-main">
@@ -71,12 +95,15 @@
 
 <script setup>
 import { ref, computed } from 'vue'
+import { InfoFilled } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { displayVersion } from '@/utils/version'
 
 const session = useSessionStore()
 const isDev = computed(() => import.meta.env.DEV)
+// 动态年份：跨年自动更新，无需改代码
+const currentYear = new Date().getFullYear()
 const route = useRoute()
 const router = useRouter()
 
@@ -120,10 +147,38 @@ async function submit() {
 }
 
 .cm-login-brand {
-  width: 44%;
-  background: var(--cm-sidebar-bg);
+  width: 46%;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 460px at 8% 8%, rgba(62, 116, 245, 0.22), transparent 62%),
+    radial-gradient(720px 420px at 92% 92%, rgba(28, 63, 140, 0.28), transparent 60%),
+    linear-gradient(160deg, #0f1c33 0%, #13244a 55%, #0d1830 100%);
   color: #d6deea;
-  padding: 48px 56px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 64px;
+}
+
+/* 细网格纹理，提升质感但不喧宾夺主 */
+.cm-login-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 30% 30%, #000 0%, transparent 78%);
+}
+
+.cm-login-brand-inner {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
   display: flex;
   flex-direction: column;
 }
@@ -131,56 +186,130 @@ async function submit() {
 .cm-login-logo {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .cm-login-mark {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
   object-fit: cover;
   flex-shrink: 0;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
 .cm-login-name {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
+  letter-spacing: 0.6px;
   color: #fff;
 }
 
 .cm-login-sub {
-  font-size: 12px;
-  color: #8fa0ba;
-  margin-top: 2px;
+  font-size: 13px;
+  color: #9fb0c9;
+  margin-top: 4px;
+  letter-spacing: 1.5px;
 }
 
 .cm-login-pitch {
   margin-top: 72px;
 }
 
+.cm-login-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2.4px;
+  color: #5f8bf0;
+  margin-bottom: 18px;
+}
+
 .cm-login-pitch h2 {
   color: #fff;
-  font-size: 24px;
-  line-height: 1.5;
-  margin: 0 0 12px;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: 0.5px;
+  margin: 0 0 20px;
 }
 
 .cm-login-pitch p {
   color: #9fb0c9;
-  margin: 0 0 28px;
+  font-size: 14px;
+  line-height: 1.9;
+  margin: 0 0 36px;
+  max-width: 440px;
 }
 
-.cm-login-pitch ul {
-  padding-left: 18px;
-  margin: 0;
-  line-height: 2;
-  color: #c2cde0;
+.cm-login-features {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 22px;
+}
+
+.cm-login-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.cm-login-feature-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #8fb0ff;
+  background: rgba(90, 135, 240, 0.14);
+  border: 1px solid rgba(120, 160, 255, 0.2);
+}
+
+.cm-login-feature b {
+  display: block;
+  color: #e7edf8;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.cm-login-feature small {
+  display: block;
+  color: #7f92b0;
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .cm-login-foot {
-  margin-top: auto;
+  margin-top: 64px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   color: #6f819c;
+}
+
+.cm-login-foot-sep { opacity: 0.6; }
+
+.cm-login-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: #c2cde0;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cm-login-version .el-icon { font-size: 11px; }
+
+@media (max-width: 980px) {
+  .cm-login-brand { display: none; }
 }
 
 .cm-login-main {

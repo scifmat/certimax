@@ -30,6 +30,8 @@ start-dev.bat
 
 # ===== 运行时数据：数据库 / 密钥 / 备份 / 引导文件 / 附件 =====
 **/data/
+**/data-dev/
+**/data-seed/
 **/logs/
 **/temp/
 **/backups/
