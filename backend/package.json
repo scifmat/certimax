@@ -8,8 +8,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
+    "dev": "node scripts/dev.js",
+    "start": "node scripts/dev.js --no-watch",
     "migrate": "node scripts/migrate.js",
     "init-admin": "node scripts/init-admin.js",
     "backup": "node scripts/backup.js",

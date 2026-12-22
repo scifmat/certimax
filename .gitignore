@@ -13,7 +13,6 @@ test-evidence*/
 dev-launcher.mjs
 start-dev.bat
 **/start-dev.bat
-backend/scripts/dev.js
 
 # ===== 依赖与构建产物 =====
 **/node_modules/

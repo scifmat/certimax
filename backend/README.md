@@ -4,9 +4,11 @@
 
 ## 环境要求
 
-- Node.js 22 LTS（原生模块 `better-sqlite3` 按该版本编译）。请使用 Node 22 执行 npm 脚本；
-  本地一键启动器（不随仓库分发）会在 ABI 不匹配时自动切换到 Node 22。
+- Node.js 22 LTS（原生模块 `better-sqlite3` 按该版本编译）。`npm run dev/start` 的入口
+  `scripts/dev.js` 会探测当前 Node 是否能加载原生模块；若你的终端默认 Node 是 24/25（ABI 不匹配），
+  它会自动切换到可加载的 Node 22（可用 `CERTIMAX_NODE22_PATH` 指定 node.exe 路径）。
 - npm（依赖下载走项目级 `.npmrc` 国内源）。
+
 
 ## 启动
 
