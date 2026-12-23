@@ -9,6 +9,19 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.05] - 2026-12-23
+
+### Fixed
+
+- **CI 浏览器 E2E job 全部通过却被超时取消（仓库首页红叉）**：根因是 Linux 上前端通过
+  `npm run dev` 启动，`npm → sh → vite` 孙进程在 `stopAll()` 只杀 `npm` 后仍存活，
+  并继承 stdout/stderr 管道，导致 GitHub Actions 一直等待管道关闭直至 25 分钟超时
+  （日志末尾 `Error: The operation was canceled.`）。
+  - `run-all.mjs` 改为直接启动 `node_modules/vite/bin/vite.js`（去掉 npm/sh 中间层）；
+  - Linux 下 `spawn` 使用 `detached: true` 建立独立进程组，`stopAll()` 整组 SIGTERM/SIGKILL
+    并主动销毁管道；Windows 沿用 `taskkill /T /F`；
+  - `main()` 结束时显式 `process.exit()`，杜绝残留句柄挂起。
+
 ## [1.0.0-alpha.04] - 2026-12-22
 
 ### Fixed

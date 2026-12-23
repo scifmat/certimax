@@ -30,13 +30,17 @@ function nextPorts() { backendPort += 2; frontendPort += 2; return { apiPort: ba
 
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 function spawnProcess(cmd, cmdArgs, cwd, env, name) {
+  // Linux/macOS 用 detached 建立独立进程组，stopAll 时整组 kill，
+  // 避免 npm → sh → vite 孙进程残留并继承 stdout/stderr 管道导致 CI 挂起至超时。
   const child = spawn(cmd, cmdArgs, {
     cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
-    shell: process.platform === 'win32' && cmd.endsWith('.cmd')
+    shell: process.platform === 'win32' && cmd.endsWith('.cmd'),
+    // 仅 Linux/macOS 需要独立进程组（CI 挂起根因）；Windows 沿用 taskkill /T /F
+    detached: process.platform === 'linux'
   })
   const logs = []
-  child.stdout.on('data', (d) => logs.push(String(d)))
-  child.stderr.on('data', (d) => logs.push(String(d)))
+  child.stdout?.on('data', (d) => logs.push(String(d)))
+  child.stderr?.on('data', (d) => logs.push(String(d)))
   child.on('exit', (code) => { if (code !== 0 && code !== null) logs.push(`[exit ${code}]`) })
   children.push({ child, name, logs })
   return child
@@ -54,6 +58,10 @@ async function waitHealth(port, timeoutMs = 20000) {
   return false
 }
 
+function killGroup(pid, sig) {
+  try { process.kill(-pid, sig) } catch { /* 进程组已退出 */ }
+}
+
 async function stopAll() {
   for (const { child, name } of children.reverse()) {
     if (!child.killed && child.exitCode === null) {
@@ -61,10 +69,19 @@ async function stopAll() {
         // npm.cmd 会拉起 shell → node 子进程，普通 kill 只杀 shell；用 taskkill 连同子进程一起结束
         try { spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).unref() } catch {}
       } else {
-        child.kill('SIGTERM')
+        // 整组终止：npm/sh/vite 全部结束，管道随之关闭
+        killGroup(child.pid, 'SIGTERM')
       }
       await sleep(300)
-      if (child.exitCode === null) child.kill('SIGKILL')
+      if (child.exitCode === null) {
+        if (process.platform === 'win32') {
+          try { spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).unref() } catch {}
+        } else {
+          killGroup(child.pid, 'SIGKILL')
+        }
+      }
+      // 主动关闭管道，避免残留 fd 让 GitHub Actions 等待
+      try { child.stdout?.destroy(); child.stderr?.destroy() } catch {}
       console.log(`  [cleanup] 已停止 ${name}`)
     }
   }
@@ -151,7 +168,9 @@ async function runScenario({ name, testFile, needsFrontend = false, adminPwd = n
   if (adminPwd) await prepareAdminPassword(apiPort, adminPwd)
   if (seedCount) await seedCredentials(apiPort, adminPwd || INIT_PWD, seedCount)
   if (needsFrontend) {
-    frontend = spawnProcess(npmCmd, ['run', 'dev', '--', '--port', String(webPort), '--strictPort'], frontendRoot,
+    // 直接启动 Vite，避免 npm → sh → vite 多层子进程（Linux 上 easy 出现残留导致 CI 挂起）
+    const viteBin = path.join(frontendRoot, 'node_modules', 'vite', 'bin', 'vite.js')
+    frontend = spawnProcess(process.execPath, [viteBin, '--port', String(webPort), '--strictPort'], frontendRoot,
       { VITE_API_PROXY_TARGET: `http://127.0.0.1:${apiPort}`, CERTIMAX_TEST_MODE: '1', BROWSER: 'none' }, `${name}-frontend`)
     // 前端启动健康检查（Vite 无 /api，直接探测首页）
     const deadline = Date.now() + 20000
@@ -277,7 +296,9 @@ async function main() {
   }
 
   console.log(`\n==== 回归结果：${failures.length === 0 ? '全部通过' : `失败 ${failures.length} 项`} ====`)
-  if (failures.length) { failures.forEach((f) => console.error(' - ' + f)); process.exit(1) }
+  if (failures.length) failures.forEach((f) => console.error(' - ' + f))
+  // 显式退出：即使某处残留定时器/句柄，也不让 runner 在 CI 中挂起至超时
+  process.exit(failures.length ? 1 : 0)
 }
 
 main().catch(async (e) => { console.error('runner 异常：', e); await stopAll(); process.exit(1) })
