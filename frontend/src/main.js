@@ -1,6 +1,6 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessage } from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
@@ -8,7 +8,13 @@ import App from './App.vue'
 import router from './router'
 import { setAuthHandlers } from './utils/request'
 import { useSessionStore } from './stores/session'
+import { showMessageOnce } from './utils/feedback'
 import './styles/index.css'
+
+// 全局错误提示去重：拦截器与页面 catch 同时报同一 403 时只显示一次
+const rawError = ElMessage.error.bind(ElMessage)
+ElMessage.error = (message, ...rest) => (typeof message === 'string' ? showMessageOnce('error', message, ...rest) : rawError(message, ...rest))
+
 
 const app = createApp(App)
 const pinia = createPinia()

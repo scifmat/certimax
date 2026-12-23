@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="敏感信息查看权限" subtitle="平台账号密码、CA PIN 等敏感信息默认脱敏，查看明文需显式授权并全程审计">
+    <PageHeader title="敏感信息查看权限" subtitle="平台账号密码、CA PIN 等敏感信息默认脱敏，查看明文按授权策略控制并全程审计">
       <template #actions>
         <el-button type="primary" @click="openUserGrant">新增补充授权</el-button>
       </template>
@@ -8,14 +8,14 @@
 
     <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px"
       title="生效规则 = 用户所属角色已授权 或 用户被单独授权">
-      <div>MVP 不支持对已授权角色中的个别用户单独拒绝；超级管理员不自动获得查看权限；授权与取消授权写审计日志（记录操作人、对象、原因）。</div>
+      <div>超级管理员默认允许查看明文（仍需二次确认本人密码、写审计、受查看限流与 30 秒自动遮罩）；其他角色需角色授权或用户补充授权，本页授权仅影响敏感信息查看，不扩大系统管理权限；授权与取消授权写审计日志（记录操作人、对象、原因）。</div>
     </el-alert>
 
     <div class="cm-card" style="margin-bottom: 12px">
       <div class="cm-section-title">角色授权</div>
       <el-table :data="roles" border v-loading="loading">
         <el-table-column label="角色" min-width="180"><template #default="{ row }"><span>{{ row.name }}</span><el-tag v-if="row.is_locked" size="small" type="warning" effect="plain" style="margin-left:6px">锁定</el-tag></template></el-table-column>
-        <el-table-column label="是否已授权" width="120"><template #default="{ row }"><el-tag size="small" :type="isRoleGranted(row) ? 'success' : 'info'" effect="plain">{{ isRoleGranted(row) ? '已授权' : '未授权' }}</el-tag></template></el-table-column>
+        <el-table-column label="是否已授权" width="130"><template #default="{ row }"><el-tag size="small" :type="(row.is_locked || isRoleGranted(row)) ? 'success' : 'info'" effect="plain">{{ row.is_locked ? '超管默认允许' : (isRoleGranted(row) ? '已授权' : '未授权') }}</el-tag></template></el-table-column>
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button v-if="!isRoleGranted(row)" link type="primary" size="small" :disabled="!!row.is_locked" @click="openRoleGrant(row)">授权</el-button>

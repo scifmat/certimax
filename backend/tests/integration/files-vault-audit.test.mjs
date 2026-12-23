@@ -129,11 +129,16 @@ async function run() {
   const clog = getDb().prepare("SELECT * FROM change_logs WHERE credential_id=? AND field_name LIKE '%敏感信息%' ORDER BY id DESC LIMIT 1").get(credId)
   ck('变更历史只记已变更', !!clog && !clog.new_value.includes('SuperSecret') && clog.new_value.includes('已变更'), clog?.new_value)
 
-  // 无 secret:view 查看：admin 超管不自动获得，应拒绝并写审计
-  r = await admin.req('/api/vault/' + credId + '/platform_password/view', { method: 'POST', body: { confirmPassword: 'Phase3@Pass2026!' } })
-  ck('超管未授权查看被拒', r.status === 403, `status=${r.status} code=${r.json?.code}`)
+  // 决策变更：超管默认可查看明文，无需额外授权；仍走二次确认、审计与限流
+  const meAdmin = (await admin.req('/api/auth/me')).json.data
+  ck('超管 /me canViewSecret=true', meAdmin.canViewSecret === true)
+  r = await admin.req('/api/vault/' + credId + '/platform_password/view', { method: 'POST', body: { confirmPassword: 'wrong' } })
+  ck('超管二次确认错误被拒', r.status === 403 && r.json.code === 'SECRET_CONFIRM_FAILED', `status=${r.status} code=${r.json?.code}`)
   const deniedAudit = getDb().prepare("SELECT COUNT(*) n FROM audit_logs WHERE action='SECRET_VIEW' AND result='FAIL'").get().n
   ck('查看失败写审计', deniedAudit >= 1, `count=${deniedAudit}`)
+  r = await admin.req('/api/vault/' + credId + '/platform_password/view', { method: 'POST', body: { confirmPassword: 'Phase3@Pass2026!' } })
+  ck('超管默认可查看明文(无需授权)', r.status === 200 && r.json.data.plain === 'SuperSecret@123!', `status=${r.status}`)
+  ck('查看响应no-store', r.headers.get('cache-control') === 'no-store', r.headers.get('cache-control'))
 
   // ============ 授权 ============
   // 给 CERT_ADMIN 角色授权 secret:view
@@ -141,6 +146,8 @@ async function run() {
   const certRole = roles.find((x) => x.code === 'CERT_ADMIN')
   r = await admin.req('/api/secret-grants', { method: 'POST', body: { type: 'ROLE', targetId: certRole.id, grant: true, reason: '测试授权' } })
   ck('角色授权成功', r.status === 200, `status=${r.status}`)
+  const certPermsAfter = getDb().prepare('SELECT permission_code FROM role_permissions WHERE role_id=?').all(certRole.id).map((x) => x.permission_code)
+  ck('授权仅增加 secret:view 不扩大管理权限', certPermsAfter.includes('secret:view') && !certPermsAfter.includes('secret:grant') && !certPermsAfter.includes('user:manage'), certPermsAfter.join(','))
   // 锁定角色不被绕过：SYS_ADMIN 角色尝试授权应被拒
   const sysRole = roles.find((x) => x.code === 'SYS_ADMIN')
   r = await admin.req('/api/secret-grants', { method: 'POST', body: { type: 'ROLE', targetId: sysRole.id, grant: true, reason: '绕过测试' } })

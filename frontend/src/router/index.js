@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import { useSessionStore } from '@/stores/session'
+import { useSessionStore, registerSessionClearHook } from '@/stores/session'
+import { showMessageOnce } from '@/utils/feedback'
 import AppLayout from '@/layouts/AppLayout.vue'
 
 // 全量业务路由表：登录后按后端返回的权限码动态注册。
@@ -20,6 +21,9 @@ const ALL_ROUTES = [
   { path: 'system/configs', name: 'system-configs', component: () => import('@/views/system/SystemConfig.vue'), meta: { title: '系统基础配置', permission: 'config:manage', system: true } }
 ]
 
+// 静态权限索引：即使动态路由未注册，也能在守卫中先判定权限，避免先渲染页面再发接口
+const STATIC_ROUTE_META = new Map(ALL_ROUTES.map((r) => [`/${r.path}`, r.meta]))
+
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
@@ -33,10 +37,21 @@ const router = createRouter({
   scrollBehavior: () => ({ top: 0 })
 })
 
-// 按权限动态注册业务路由（幂等）
 let routesRegistered = false
+
+// 移除全部动态注册的业务路由（按唯一 name），供登出/切换账号彻底重置
+export function resetAuthorizedRoutes() {
+  for (const r of ALL_ROUTES) {
+    if (router.hasRoute(r.name)) router.removeRoute(r.name)
+  }
+  routesRegistered = false
+}
+
+// 按当前会话权限动态注册业务路由（幂等：先清理旧路由，再按新账号权限注册）
 export function registerAuthorizedRoutes() {
-  if (routesRegistered) return
+  for (const r of ALL_ROUTES) {
+    if (router.hasRoute(r.name)) router.removeRoute(r.name)
+  }
   const session = useSessionStore()
   const allowed = ALL_ROUTES.filter((r) => {
     const m = r.meta
@@ -45,6 +60,15 @@ export function registerAuthorizedRoutes() {
   })
   allowed.forEach((r) => router.addRoute('layout', r))
   routesRegistered = true
+}
+
+// session.clear() 时同步清理动态路由，确保同标签切换账号不残留上一账号路由
+registerSessionClearHook(resetAuthorizedRoutes)
+
+function denied(session, meta) {
+  if (meta.permission && !session.hasPermission(meta.permission)) return true
+  if (meta.anyPermission && !meta.anyPermission.some((p) => session.hasPermission(p))) return true
+  return false
 }
 
 router.beforeEach(async (to) => {
@@ -75,6 +99,13 @@ router.beforeEach(async (to) => {
     return '/dashboard'
   }
 
+  // 先按静态权限表判定：无权限直接跳 Forbidden，不渲染页面、不发接口
+  const meta = (to.meta.permission || to.meta.anyPermission) ? to.meta : STATIC_ROUTE_META.get(to.path)
+  if (meta && denied(session, meta)) {
+    showMessageOnce('error', '无权限：当前角色缺少该操作权限')
+    return { name: 'forbidden' }
+  }
+
   // 动态路由首次注册后，重新导航一次让 vue-router 匹配到真实组件（而非 catch-all）
   const routesWereJustRegistered = !routesRegistered
   registerAuthorizedRoutes()
@@ -82,11 +113,11 @@ router.beforeEach(async (to) => {
     return { path: to.fullPath, replace: true }
   }
 
-  if (to.meta.permission && !session.hasPermission(to.meta.permission)) {
-    return { name: 'forbidden' }
-  }
-  if (to.meta.anyPermission && !to.meta.anyPermission.some((p) => session.hasPermission(p))) {
-    return { name: 'forbidden' }
+  if (to.meta.permission || to.meta.anyPermission) {
+    if (denied(session, to.meta)) {
+      showMessageOnce('error', '无权限：当前角色缺少该操作权限')
+      return { name: 'forbidden' }
+    }
   }
   return true
 })

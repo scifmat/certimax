@@ -1,6 +1,12 @@
-// 真实会话状态：当前用户、权限码、数据范围、登录态。由后端 /auth/me 提供，与 mock store 并存。
+// 真实会话状态：当前用户、权限码、数据范围、登录态。由后端 /auth/me 提供。
 import { defineStore } from 'pinia'
 import { authApi } from '@/api/auth'
+import { resetMessageDedupe } from '@/utils/feedback'
+
+const clearHooks = []
+export function registerSessionClearHook(fn) {
+  if (typeof fn === 'function' && !clearHooks.includes(fn)) clearHooks.push(fn)
+}
 
 export const useSessionStore = defineStore('session', {
   state: () => ({
@@ -33,9 +39,20 @@ export const useSessionStore = defineStore('session', {
       this.user = null
       this.permissions = []
       this.dataScope = null
+      this.loading = false
       this.initialized = true
+      resetMessageDedupe()
+      try {
+        for (const k of Object.keys(localStorage)) if (/^certimax[_-]/i.test(k)) localStorage.removeItem(k)
+        for (const k of Object.keys(sessionStorage)) if (/^certimax[_-]/i.test(k)) sessionStorage.removeItem(k)
+      } catch { /* 隐私模式可能禁用 storage */ }
+      for (const fn of clearHooks) {
+        try { fn() } catch (e) { console.error('[session] clear hook failed', e) }
+      }
     },
     async login(account, password) {
+      // 登录前彻底重置上一账号状态与动态路由，避免同标签切换权限误报
+      this.clear()
       this.loading = true
       try {
         const data = await authApi.login(account, password)

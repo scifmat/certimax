@@ -2,6 +2,7 @@
 // 401 → 跳登录；403 PASSWORD_CHANGE_REQUIRED → 改密页；422 → 字段错误；429 → 限流提示；500 → 通用错误。
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { showMessageOnce } from './feedback'
 
 const request = axios.create({
   baseURL: '/api',
@@ -42,17 +43,17 @@ request.interceptors.response.use(
       if (onPasswordChangeRequired) onPasswordChangeRequired()
       else ElMessage.warning('首次登录必须先修改密码')
     } else if (status === 403) {
-      ElMessage.error(message || '无权限')
+      showMessageOnce('error', message || '无权限')
     } else if (status === 429) {
-      ElMessage.warning(message || '操作过于频繁，请稍后再试')
+      showMessageOnce('warning', message || '操作过于频繁，请稍后再试')
     } else if (status === 422) {
       const details = body?.data
       const first = Array.isArray(details) ? details[0]?.message : null
-      ElMessage.error(first || message || '字段校验失败')
+      showMessageOnce('error', first || message || '字段校验失败')
     } else if (status === 500) {
-      ElMessage.error('服务内部错误')
+      showMessageOnce('error', '服务内部错误')
     } else if (status !== 401 && status !== 403) {
-      ElMessage.error(message || '网络错误，请稍后重试')
+      showMessageOnce('error', message || '网络错误，请稍后重试')
     }
     return Promise.reject({ status, code, message, details: body?.data })
   }

@@ -9,6 +9,21 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.08] - 2026-12-23
+
+### Changed
+
+- **决策变更：超级管理员默认允许查看敏感信息明文**（`backend/src/middleware/permission.js`、`backend/src/modules/auth/service.js`）：`canViewSecret()` 现对 `is_super_admin=1` 或 `SYS_ADMIN` 角色直接放行，其他角色仍须角色授权或用户补充授权；`/api/auth/me` 的 `canViewSecret` 与后端判定同源。二次确认本人密码、审计日志、查看限流、30 秒自动遮罩等安全措施全部保留。覆盖原需求「超管不自动获得 secret:view」。
+- 同步更新「敏感信息查看权限」页说明与角色授权状态展示（系统管理员显示「超管默认允许」），授权操作仍只写 `secret:view`，不扩大系统管理权限。
+
+### Fixed
+
+- **DeptTreeSelect 宽度塌缩与下拉异常**（`frontend/src/components/DeptTreeSelect.vue`）：根容器在 `el-form-item__content`（flex）内缺少 `width:100%` 导致塌缩为清空按钮宽度；补齐根容器与内部选择器 `100%` 宽度，并区分外层 `.el-popper` 与内层 `.el-select-dropdown` 宽度限制（240–460px），保留默认展开/手风琴/选本级/箭头展开/提示文案行为。
+- **凭证「标签」下拉显示「无数据」**（`frontend/src/views/credentials/CredentialForm.vue`）：设置 `no-data-text="输入内容后按回车创建新标签"`，加载现有凭证标签作为可选项，新增标签去重与单标签 ≤20 字符即时过滤；保留 `multiple + filterable + allow-create + default-first-option`、最多 10 个及前后端校验规则不变。
+- **证书管理员被授权敏感查看后菜单/403 重复提示**：`SecretGrant` 路由与侧边栏菜单仅绑定系统管理权限 `secret:grant`；路由守卫改为按静态权限表先行判定，无权限直接跳 `/forbidden`；全局错误提示去重（拦截器 + 页面 catch / 并发 403 只弹一次）。
+- **同标签切换账号权限误报**（`frontend/src/router/index.js`、`frontend/src/stores/session.js`）：`session.clear()` 重置全部会话状态并触发清理钩子，移除全部动态注册路由后再按新账号权限重新注册；登录前亦先清理上一账号状态，动态路由注册幂等且可重复执行；清理 `certimax*` 本地缓存与提示去重状态。
+- 新增 `ui-auth-e2e` 浏览器回归场景，覆盖超管敏感查看、DeptTreeSelect/标签、授权后菜单与 403 单次提示、同标签多轮账号切换及 1366/1920/125% 视口；同步版本至 `1.0.0-alpha.08`。
+
 ## [1.0.0-alpha.07] - 2026-12-23
 
 ### Fixed

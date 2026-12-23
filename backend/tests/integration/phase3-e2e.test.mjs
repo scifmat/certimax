@@ -95,12 +95,13 @@ try {
   }
   ck('删除附件按钮可用', true)
 
-  // 敏感信息 tab：admin 超管未授权应显示"未获查看授权"
+  // 敏感信息 tab：决策变更超管默认允许查看，掩码显示且不出现"未获查看授权"
   const vaultTab = page.locator('.el-tabs__item').filter({ hasText: '敏感信息' })
   await vaultTab.click()
   await page.waitForTimeout(400)
   const vaultText = await txt('.cm-content')
   ck('敏感信息默认掩码', vaultText.includes('••••••••') && !vaultText.includes('E2EVault@2026!'))
+  ck('超管不显示未获查看授权', !vaultText.includes('未获查看授权'))
 
   // 授权页：admin 给 CERT_ADMIN 角色授权（测试库可能已授权，幂等处理）
   await page.evaluate(() => { location.hash = '#/system/secret-grants' })

@@ -129,9 +129,10 @@
             allow-create
             default-first-option
             :multiple-limit="10"
+            no-data-text="输入内容后按回车创建新标签"
             placeholder="输入后回车添加，最多 10 个，每个不超过 20 字符"
             style="width: 100%"
-            @change="onFieldChange(f.key)"
+            @change="onTagsChange"
           >
             <el-option v-for="t in tagSuggestions" :key="t" :value="t" :label="t" />
           </el-select>
@@ -204,7 +205,16 @@ const formFields = computed(() => [...COMMON_FIELDS, ...(EXTENSION_FIELDS[form.v
 
 const deptOptions = computed(() => deptList.value || [])
 
-const tagSuggestions = computed(() => [])
+const tagSuggestions = ref([])
+
+function onTagsChange(val) {
+  const list = Array.isArray(val) ? val : []
+  const clean = [...new Set(list.map((t) => String(t).trim()).filter(Boolean))]
+  const tooLong = clean.some((t) => t.length > 20)
+  form.value.tags = clean.filter((t) => t.length <= 20).slice(0, 10)
+  if (tooLong) ElMessage.warning('单个标签不能超过 20 字符')
+  revalidate()
+}
 
 const ownerInactive = computed(() => {
   const u = userList.value.find((x) => x.id === form.value.ownerUserId)
@@ -214,13 +224,21 @@ const ownerInactive = computed(() => {
 async function loadMeta() {
   metaError.value = ''
   try {
-    const [users, depts] = await Promise.all([refApi.users(), refApi.departmentsTree()])
+    const [users, depts, credPage] = await Promise.all([
+      refApi.users(), refApi.departmentsTree(), credentialsApi.list({ pageSize: 100 })
+    ])
     userList.value = (Array.isArray(users) ? users : []).map((u) => ({ ...u, dept_id: u.dept_id ?? u.deptId, dept_name: u.deptName ?? u.dept_name, employment_status: u.employment_status ?? u.employmentStatus }))
     deptList.value = Array.isArray(depts) ? depts : []
+    const tagSet = new Set()
+    for (const c of credPage?.items || []) {
+      for (const t of Array.isArray(c.tags) ? c.tags : []) if (typeof t === 'string' && t.trim()) tagSet.add(t.trim())
+    }
+    tagSuggestions.value = [...tagSet].slice(0, 100)
     if (!userList.value.length || !deptList.value.length) metaError.value = '引用数据加载失败，请重试'
   } catch {
     userList.value = []
     deptList.value = []
+    tagSuggestions.value = []
     metaError.value = '引用数据加载失败，请重试'
   }
 }

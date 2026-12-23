@@ -40,7 +40,7 @@ try {
     && (await page.locator('.cm-login-pitch').count()) === 1
     && (await page.locator('.cm-login-foot').count()) === 1)
   ck('2×2 玻璃能力卡片', (await page.locator('.cm-login-feature').count()) === 4)
-  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes('Alpha 07'))
+  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes('Alpha 08'))
   ck('登录页无横向溢出', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
   ck('无外部资源加载', (await page.evaluate(() => [...document.querySelectorAll('img[src],link[href]')]
     .filter((el) => /^https?:\/\//i.test(el.getAttribute('src') || el.getAttribute('href') || '')).length)) === 0)

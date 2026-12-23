@@ -15,9 +15,14 @@ export function requirePermission(code) {
   }
 }
 
-// 敏感信息查看权限：角色授权(permission_code=secret:view) 或 用户级补充授权
+// 敏感信息查看权限（产品决策：超级管理员默认允许，仍需二次确认/审计/限流/30 秒遮罩）：
+// 超管(is_super_admin=1 或 SYS_ADMIN 角色) 或 角色授权(secret:view) 或 用户级补充授权
 export function canViewSecret(user) {
+  if (!user) return false
+  if (user.is_super_admin === 1 || user.is_super_admin === true) return true
   const db = getDb()
+  const role = db.prepare('SELECT code FROM roles WHERE id = ?').get(user.role_id)
+  if (role && role.code === 'SYS_ADMIN') return true
   const roleGrant = db.prepare("SELECT 1 FROM role_permissions WHERE role_id = ? AND permission_code = 'secret:view'").get(user.role_id)
   const userGrant = db.prepare('SELECT 1 FROM user_secret_grants WHERE user_id = ?').get(user.id)
   return !!roleGrant || !!userGrant

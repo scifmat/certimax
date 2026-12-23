@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword, validatePassword } from '../../utils/pass
 import { AppError, Err } from '../../utils/response.js'
 import { createSession, revokeSession, revokeAllSessions } from './session.js'
 import { removeBootstrapPasswordFile } from './bootstrap.js'
+import { canViewSecret } from '../../middleware/permission.js'
 
 const ACCOUNT_RE = /^[a-z0-9._-]{4,32}$/
 
@@ -12,13 +13,8 @@ export function getMe(user) {
   const role = db.prepare('SELECT id, code, name, data_scope FROM roles WHERE id = ?').get(user.role_id)
   const dept = db.prepare('SELECT id, name, parent_id FROM departments WHERE id = ?').get(user.dept_id)
   const permissions = db.prepare('SELECT permission_code FROM role_permissions WHERE role_id = ?').all(user.role_id).map((r) => r.permission_code)
-  let secretView = false
-  if (role && (role.code === 'CERT_ADMIN')) {
-    // 证书管理员默认在种子中拥有 secret:view 吗？按需求默认无，需显式授权；这里统一按授权表与角色权限码判定
-    secretView = permissions.includes('secret:view')
-  }
-  const grant = db.prepare('SELECT id FROM user_secret_grants WHERE user_id = ?').get(user.id)
-  const canViewSecret = !!secretView || !!grant
+  // 与后端 viewSecret 判定同源：超管默认可查看，其他角色需显式授权
+  const secretViewAllowed = canViewSecret(user)
   return {
     id: user.id,
     account: user.login_account,
@@ -33,7 +29,7 @@ export function getMe(user) {
     status: user.status,
     employmentStatus: user.employment_status,
     lastLoginAt: user.last_login_at || null,
-    canViewSecret
+    canViewSecret: secretViewAllowed
   }
 }
 

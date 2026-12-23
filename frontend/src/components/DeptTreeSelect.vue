@@ -63,6 +63,26 @@ const defaultExpandedKeys = computed(() => {
 </script>
 
 <style>
+/* 根容器在 el-form-item__content（flex）内撑满，避免塌缩成清空按钮宽的方块 */
+.cm-dept-tree-select {
+  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cm-dept-tree-select .el-select {
+  width: 100% !important;
+}
+.cm-dept-tree-select .el-select__wrapper {
+  width: 100%;
+  overflow: hidden;
+}
+.cm-dept-tree-select .el-select__selected-item {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 下拉顶部提示：点击名称选本级，点击箭头展开下级 */
 .cm-dept-tree-popper .el-select-dropdown__wrap::before {
   content: '点击部门名称选择本级，点击箭头展开下级';
@@ -74,9 +94,14 @@ const defaultExpandedKeys = computed(() => {
   border-bottom: 1px solid #eef1f5;
   white-space: nowrap;
 }
-.cm-dept-tree-popper {
+/* popper-class 同时挂在外层 .el-popper 与内层 .el-select-dropdown 上，分别限制宽度 */
+.el-popper.cm-dept-tree-popper {
   max-width: min(460px, 92vw) !important;
   overflow: hidden;
+}
+.el-select-dropdown.cm-dept-tree-popper {
+  min-width: 240px !important;
+  max-width: min(460px, 92vw) !important;
 }
 .cm-dept-tree-popper .el-tree-node__label {
   font-size: 13px;

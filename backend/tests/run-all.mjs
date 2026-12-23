@@ -263,6 +263,7 @@ async function main() {
     await runScenario({ name: 'e2e-phase6', testFile: 'tests/integration/phase6-e2e.test.mjs', needsFrontend: true, adminPwd: 'Phase6@Root2026!' })
     await runScenario({ name: 'e2e-qa', testFile: 'tests/integration/qa-e2e.test.mjs', needsFrontend: true, adminPwd: 'QaE2E@Root2026!', seedCount: 2 })
     await runScenario({ name: 'e2e-r2', testFile: 'tests/integration/r2-e2e.test.mjs', needsFrontend: true, adminPwd: 'R2E2E@Root2026!' })
+    await runScenario({ name: 'e2e-ui-auth', testFile: 'tests/integration/ui-auth-e2e.test.mjs', needsFrontend: true, adminPwd: 'UiAuth@Root2026!' })
   }
   if (phases.includes('ci')) {
     // 后端可重复集成测试：不含浏览器 E2E、不依赖本地交付库
