@@ -55,6 +55,7 @@ export function registerAuthorizedRoutes() {
   const session = useSessionStore()
   const allowed = ALL_ROUTES.filter((r) => {
     const m = r.meta
+    if (m.system && !session.isSysAdmin) return false
     if (m.anyPermission) return m.anyPermission.some((p) => session.hasPermission(p))
     return session.hasPermission(m.permission)
   })
@@ -66,6 +67,7 @@ export function registerAuthorizedRoutes() {
 registerSessionClearHook(resetAuthorizedRoutes)
 
 function denied(session, meta) {
+  if (meta.system && !session.isSysAdmin) return true
   if (meta.permission && !session.hasPermission(meta.permission)) return true
   if (meta.anyPermission && !meta.anyPermission.some((p) => session.hasPermission(p))) return true
   return false

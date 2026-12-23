@@ -47,6 +47,8 @@
         </el-form>
 
         <div class="cm-section-title">权限矩阵</div>
+        <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px"
+          title="系统管理权限（用户、部门、角色、预警、敏感信息查看授权管理、审计、备份、系统配置）仅系统管理员角色可用，不可分配给其他角色。" />
         <div v-for="g in PERMISSION_GROUPS" :key="g.menu" class="perm-group">
           <div class="perm-group-title">{{ g.menu }}</div>
           <el-checkbox-group v-model="form.permissions" :disabled="formDisabled">
@@ -75,7 +77,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { rolesApi } from '@/api/roles'
-import { DATA_SCOPES, PERMISSION_GROUPS, PERMISSION_LABEL } from '@/utils/constants'
+import { DATA_SCOPES, PERMISSION_GROUPS, PERMISSION_LABEL, SYSTEM_PERMISSION_CODES } from '@/utils/constants'
 import PageHeader from '@/components/PageHeader.vue'
 
 const session = useSessionStore()
@@ -89,7 +91,7 @@ const currentRole = computed(() => roles.value.find((r) => r.id === selectedId.v
 const locked = computed(() => !!currentRole.value?.is_locked)
 const formDisabled = computed(() => !canManage.value || locked.value)
 
-const normalItems = (g) => g.items.filter((i) => i.code !== 'secret:view')
+const normalItems = (g) => g.items.filter((i) => i.code !== 'secret:view' && !SYSTEM_PERMISSION_CODES.includes(i.code))
 const specialItem = (g) => g.items.find((i) => i.code === 'secret:view')
 
 function selectRole(r) {
@@ -116,7 +118,8 @@ async function loadData() {
 
 async function save() {
   if (!form.value.name.trim()) { ElMessage.warning('请填写角色名称'); return }
-  const payload = { name: form.value.name, description: form.value.description, data_scope: form.value.data_scope, permissions: form.value.permissions }
+  const payload = { name: form.value.name, description: form.value.description, data_scope: form.value.data_scope,
+    permissions: form.value.permissions.filter((p) => !SYSTEM_PERMISSION_CODES.includes(p)) }
   try {
     if (isCreating.value) {
       if (!/^[A-Z0-9_]{3,32}$/.test(form.value.code)) { ElMessage.warning('角色编码须为 3–32 位大写字母、数字或下划线'); return }

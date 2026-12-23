@@ -73,6 +73,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useSessionStore } from '@/stores/session'
 import { grantsApi } from '@/api/secret-grants'
 import { rolesApi } from '@/api/roles'
 import { usersApi } from '@/api/users'
@@ -82,6 +83,7 @@ import { formatDateTime } from '@/utils/date'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 
+const session = useSessionStore()
 const roles = ref([])
 const userGrants = ref([])
 const recentViews = ref([])
@@ -97,12 +99,17 @@ const candidateUsers = computed(() => allUsers.value.filter((u) => !userGrants.v
 async function load() {
   loading.value = true
   try {
-    const [grants, roleList, userList] = await Promise.all([grantsApi.list(), rolesApi.list(), usersApi.list()])
-    roles.value = Array.isArray(roleList) ? roleList : []
+    const grants = await grantsApi.list()
     userGrants.value = grants.userGrants || []
     recentViews.value = grants.recentViews || []
+    // 辅助列表仅在具备对应管理权限时加载，避免任一接口 403 拖垮整个授权页
+    const [roleList, userList] = await Promise.all([
+      session.hasPermission('role:manage') ? rolesApi.list() : Promise.resolve([]),
+      session.hasPermission('user:manage') ? usersApi.list() : Promise.resolve([])
+    ])
+    roles.value = Array.isArray(roleList) ? roleList : []
     allUsers.value = Array.isArray(userList) ? userList : []
-  } catch {} finally { loading.value = false }
+  } catch (e) { ElMessage.error(e.message || '加载失败') } finally { loading.value = false }
 }
 onMounted(load)
 

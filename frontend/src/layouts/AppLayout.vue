@@ -196,7 +196,7 @@ const systemMenus = computed(() =>
     { path: '/system/audit-logs', label: '审计日志', perm: 'audit:view' },
     { path: '/system/backups', label: '备份管理', perm: 'backup:manage' },
     { path: '/system/configs', label: '系统基础配置', perm: 'config:manage' }
-  ].filter((m) => allow(m.perm))
+  ].filter((m) => session.isSysAdmin && allow(m.perm))
 )
 
 const activeMenu = computed(() => (route.path.startsWith('/credentials') ? '/credentials' : route.path))

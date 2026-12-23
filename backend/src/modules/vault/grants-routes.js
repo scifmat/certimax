@@ -6,10 +6,12 @@ import { getDb, nowISO, audit } from '../../db/index.js'
 import { ok } from '../../utils/response.js'
 import { validate } from '../../middleware/validate.js'
 import { requirePermission } from '../../middleware/permission.js'
+import { requireSuperAdmin } from '../../middleware/auth.js'
 import { Err } from '../../utils/response.js'
 import { recentViews } from './service.js'
 
 const router = Router()
+router.use(requireSuperAdmin)
 router.use(requirePermission('secret:grant'))
 
 const grantSchema = z.object({

@@ -2,9 +2,18 @@
 import { getDb } from '../db/index.js'
 import { AppError } from '../utils/response.js'
 import { audit } from '../db/index.js'
+import { SYSTEM_PERMISSION_CODES } from '../config/constants.js'
 
 export function requirePermission(code) {
   return (req, res, next) => {
+    // 系统管理权限仅系统管理员（超管标记或 SYS_ADMIN 角色）可行使，防止历史误配越权
+    if (SYSTEM_PERMISSION_CODES.includes(code)) {
+      const role = getDb().prepare('SELECT code FROM roles WHERE id = ?').get(req.user.role_id)
+      if (req.user.is_super_admin !== 1 && (!role || role.code !== 'SYS_ADMIN')) {
+        audit({ actorUserId: req.user.id, actorAccount: req.user.login_account, action: 'FORBIDDEN', result: 'FAIL', detail: { reason: `系统管理权限仅系统管理员可用：${code}` }, ip: req.ip, userAgent: req.headers['user-agent'] || '' })
+        return next(new AppError(403, 'FORBIDDEN', '无权限：系统管理权限仅系统管理员可用'))
+      }
+    }
     const row = getDb().prepare('SELECT permission_code FROM role_permissions WHERE role_id = ? AND permission_code = ?')
       .get(req.user.role_id, code)
     if (!row) {

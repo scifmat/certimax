@@ -1,7 +1,7 @@
 // 角色权限业务：列表、创建、编辑、删除；内置角色不可删，系统管理员角色锁定。
 import { getDb, nowISO, audit } from '../../db/index.js'
 import { Err } from '../../utils/response.js'
-import { ALL_PERMISSION_CODES } from '../../config/constants.js'
+import { ALL_PERMISSION_CODES, SYSTEM_PERMISSION_CODES } from '../../config/constants.js'
 
 export function listRoles() {
   const db = getDb()
@@ -21,6 +21,8 @@ export function createRole(form, actor) {
   const name = String(form.name || '').trim()
   if (!name) throw Err.validation('角色名称不能为空')
   const perms = Array.isArray(form.permissions) ? form.permissions.filter((p) => ALL_PERMISSION_CODES.includes(p)) : []
+  const illegal = perms.filter((p) => SYSTEM_PERMISSION_CODES.includes(p))
+  if (illegal.length) throw Err.validation(`系统管理权限仅系统管理员角色可用：${illegal.join('、')}`)
   const now = nowISO()
   const run = db.transaction(() => {
     const info = db.prepare(`INSERT INTO roles (code, name, description, data_scope, is_builtin, is_locked, created_at, updated_at)
@@ -41,6 +43,8 @@ export function updateRole(id, form, actor) {
   if (!role) throw Err.notFound('角色不存在')
   if (role.is_locked) throw Err.conflict('系统管理员角色的权限与数据范围已锁定，不可修改')
   const perms = Array.isArray(form.permissions) ? form.permissions.filter((p) => ALL_PERMISSION_CODES.includes(p)) : []
+  const illegal = perms.filter((p) => SYSTEM_PERMISSION_CODES.includes(p))
+  if (illegal.length) throw Err.validation(`系统管理权限仅系统管理员角色可用：${illegal.join('、')}`)
   const run = db.transaction(() => {
     db.prepare(`UPDATE roles SET name = ?, description = ?, data_scope = ?, updated_at = ? WHERE id = ?`)
       .run(String(form.name ?? role.name).trim(), String(form.description ?? role.description), form.data_scope ?? role.data_scope, nowISO(), id)

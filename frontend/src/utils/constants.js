@@ -179,7 +179,7 @@ export const PERMISSION_GROUPS = [
       { code: 'dept:manage', label: '部门树管理' },
       { code: 'role:manage', label: '角色权限配置' },
       { code: 'alert:manage', label: '预警规则配置、立即执行计算' },
-      { code: 'secret:grant', label: '敏感信息查看授权' },
+      { code: 'secret:grant', label: '敏感信息查看授权管理（仅系统管理员）' },
       { code: 'audit:view', label: '审计日志查看与导出' },
       { code: 'backup:manage', label: '备份管理' },
       { code: 'config:manage', label: '系统基础配置' }
@@ -188,6 +188,11 @@ export const PERMISSION_GROUPS = [
 ]
 
 export const ALL_PERMISSION_CODES = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.code))
+// 系统管理权限仅 SYS_ADMIN 角色可持有/行使，与后端 config/constants.js 同源
+export const SYSTEM_PERMISSION_CODES = [
+  'user:manage', 'dept:manage', 'role:manage', 'alert:manage',
+  'secret:grant', 'audit:view', 'backup:manage', 'config:manage'
+]
 export const PERMISSION_LABEL = Object.fromEntries(
   PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => [i.code, i.label]))
 )

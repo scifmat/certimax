@@ -1,6 +1,6 @@
 // 种子数据：四个内置角色+权限码、根部门、默认预警规则、系统配置。不导入任何业务演示凭证。
 import { getDb, nowISO } from './index.js'
-import { BUILTIN_ROLES, DEFAULT_ALERT_RULES, DEFAULT_NOTIFY_ROLES, DEFAULT_CONFIGS } from '../config/constants.js'
+import { BUILTIN_ROLES, DEFAULT_ALERT_RULES, DEFAULT_NOTIFY_ROLES, DEFAULT_CONFIGS, SYSTEM_PERMISSION_CODES } from '../config/constants.js'
 
 export function seedBaseData() {
   const db = getDb()
@@ -27,6 +27,13 @@ export function seedBaseData() {
       for (const code of role.permissions) {
         db.prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)').run(row.id, code)
       }
+    }
+    // 决策加固：系统管理权限仅 SYS_ADMIN 角色可持有，幂等清理历史误配（修复已部署库）
+    const sysRole = db.prepare("SELECT id FROM roles WHERE code = 'SYS_ADMIN'").get()
+    if (sysRole) {
+      const placeholders = SYSTEM_PERMISSION_CODES.map(() => '?').join(',')
+      db.prepare(`DELETE FROM role_permissions WHERE role_id <> ? AND permission_code IN (${placeholders})`)
+        .run(sysRole.id, ...SYSTEM_PERMISSION_CODES)
     }
 
     // 3. 默认预警规则

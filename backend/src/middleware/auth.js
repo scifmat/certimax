@@ -58,7 +58,11 @@ export function authGate(req, res, next) {
 
 // 超级管理员专属（init-admin 之外的管理接口按需使用）
 export function requireSuperAdmin(req, res, next) {
-  if (!req.user.is_super_admin) return next(new AppError(403, 'FORBIDDEN', '仅超级管理员可执行此操作'))
+  const role = getDb().prepare('SELECT code FROM roles WHERE id = ?').get(req.user.role_id)
+  if (req.user.is_super_admin !== 1 && (!role || role.code !== 'SYS_ADMIN')) {
+    audit({ actorUserId: req.user.id, actorAccount: req.user.login_account, action: 'FORBIDDEN', result: 'FAIL', detail: { reason: '仅超级管理员可执行此操作' }, ip: req.ip, userAgent: req.headers['user-agent'] || '' })
+    return next(new AppError(403, 'FORBIDDEN', '仅超级管理员可执行此操作'))
+  }
   next()
 }
 

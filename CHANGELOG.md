@@ -9,6 +9,17 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.09] - 2026-12-23
+
+### Changed
+
+- **系统管理权限收归系统管理员专属**（决策加固，覆盖角色权限配置中对系统管理权限的自由勾选）：新增前后端同源常量 `SYSTEM_PERMISSION_CODES`（`user:manage`、`dept:manage`、`role:manage`、`alert:manage`、`secret:grant`、`audit:view`、`backup:manage`、`config:manage`）。仅 `SYS_ADMIN` 角色/超管可持有与行使；`secret:grant` 页面标签明确为「敏感信息查看授权管理（仅系统管理员）」，避免与「敏感信息查看授权（`secret:view`）」混淆。启动种子会幂等清理非 SYS_ADMIN 角色历史误配的系统管理权限码，已部署库重启即生效，无需手工改库。
+
+### Fixed
+
+- **证书管理员被赋予 `secret:grant` 后进入「敏感信息查看权限」报错且表格空白**：根因是角色权限配置把系统管理权限 `secret:grant` 分配给了 `CERT_ADMIN`，导致侧边栏/路由放行，但页面并行调用的 `/api/roles`、`/api/users` 等管理接口被后端拒绝、`Promise.all` 整体失败。修复：后端角色创建/编辑拒绝分配系统管理权限码、`requirePermission`/`requireSuperAdmin` 双保险拦截历史误配、`/api/secret-grants` 增加超管守卫、`/api/auth/me` 过滤非超管的系统管理权限码；前端侧边栏系统管理与系统路由要求 `isSysAdmin`、角色权限配置隐藏系统管理权限勾选项、`SecretGrant.load()` 容错加载辅助列表。
+- 补充 `ci-system-perms` 后端回归（覆盖 8 个系统管理权限码的历史误配拦截、审计与启动幂等清理）与 `ui-auth-e2e` 复现场景；同步版本至 `1.0.0-alpha.09`。
+
 ## [1.0.0-alpha.08] - 2026-12-23
 
 ### Changed

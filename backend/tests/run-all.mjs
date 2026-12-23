@@ -279,6 +279,7 @@ async function main() {
     await runScenario({ name: 'ci-qa-p1', testFile: 'tests/integration/qa-p1.test.mjs' })
     await runScenario({ name: 'ci-qa-p2', testFile: 'tests/integration/qa-p2.test.mjs' })
     await runScenario({ name: 'ci-r2-fixes', testFile: 'tests/integration/r2-fixes.test.mjs' })
+    await runScenario({ name: 'ci-system-perms', testFile: 'tests/integration/system-perms.test.mjs' })
   }
   } finally {
     await stopAll()

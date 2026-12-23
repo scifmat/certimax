@@ -11,7 +11,7 @@ const ADMIN_PWD = process.env.ADMIN_PWD || 'UiAuth@Root2026!'
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })
 const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
 const errors = []
-page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) errors.push('CONSOLE: ' + m.text().slice(0, 160)) })
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401') && !m.text().includes('422')) errors.push('CONSOLE: ' + m.text().slice(0, 160)) })
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message))
 
 let pass = 0, fail = 0
@@ -140,6 +140,17 @@ try {
   const rolesAfter = (await api('/roles')).data || []
   const certAfter = rolesAfter.find((r) => r.code === 'CERT_ADMIN')
   ck('授权仅写入 secret:view', (certAfter.permissions || []).includes('secret:view') && !(certAfter.permissions || []).includes('secret:grant') && !(certAfter.permissions || []).includes('user:manage'))
+
+  // 复现场景：角色权限配置不可把系统管理权限（含“敏感信息查看授权管理”）勾选给证书管理员
+  await goto('#/system/roles')
+  await page.locator('.role-item').filter({ hasText: '证书管理员' }).first().click()
+  await page.waitForTimeout(400)
+  const permLabels = await page.locator('.perm-group .el-checkbox').allTextContents()
+  ck('角色权限配置不展示系统管理权限勾选项', !permLabels.some((t) => /敏感信息查看授权管理|用户管理|部门树管理|角色权限配置|审计日志|备份管理|系统基础配置/.test(t)), `count=${permLabels.length}`)
+  const illegalSave = await api('/roles/' + certRole.id, { method: 'PUT', body: JSON.stringify({
+    name: '证书管理员', description: '', data_scope: 'ALL', permissions: ['dashboard:view', 'secret:grant']
+  }) })
+  ck('接口拒绝把 secret:grant 分配给证书管理员', illegalSave.status === 422, `status=${illegalSave.status}`)
 
   await prepareUser('uicert', 'UI证书管理员', 2, 'Init@Cert2026!', 'Strong@Pass2026!')
   await prepareUser('uimgr', 'UI部门负责人', 3, 'Init@Mgr2026!', 'Strong@Pass2026!')

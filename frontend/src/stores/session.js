@@ -23,6 +23,7 @@ export const useSessionStore = defineStore('session', {
     account: (s) => s.user?.account || '',
     name: (s) => s.user?.name || '',
     isSuperAdmin: (s) => !!s.user?.isSuperAdmin,
+    isSysAdmin: (s) => !!s.user?.isSuperAdmin || s.user?.role?.code === 'SYS_ADMIN',
     hasPermission: (s) => (code) => s.permissions.includes(code),
     roleName: (s) => s.user?.role?.name || '—',
     scopeName: (s) => ({ ALL: '全部数据', DEPT_TREE: '本部门及下级部门', SELF: '仅本人' })[s.dataScope] || '—'

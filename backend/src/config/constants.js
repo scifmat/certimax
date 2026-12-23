@@ -12,7 +12,13 @@ export const ALL_PERMISSION_CODES = [
   'audit:view', 'backup:manage', 'config:manage'
 ]
 
-// 系统管理员拥有除 secret:view 外的全部权限
+// 系统管理权限仅 SYS_ADMIN 角色可持有/行使，不得分配给其他角色
+export const SYSTEM_PERMISSION_CODES = [
+  'user:manage', 'dept:manage', 'role:manage', 'alert:manage',
+  'secret:grant', 'audit:view', 'backup:manage', 'config:manage'
+]
+
+// 系统管理员拥有除 secret:view 外的全部权限（超管默认可查看明文由 canViewSecret 判定）
 const sysPerms = ALL_PERMISSION_CODES.filter((c) => c !== 'secret:view')
 const certPerms = [
   'dashboard:view', 'credential:view', 'credential:create', 'credential:edit',
