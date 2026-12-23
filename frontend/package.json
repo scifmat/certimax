@@ -1,7 +1,7 @@
 {
   "name": "certimax-frontend",
   "private": true,
-  "version": "1.0.0-alpha.09",
+  "version": "1.0.0-alpha.10",
   "description": "CertiMax 企业凭证台账管理系统 · 正式版前端（Vue 3 + Vite，对接真实后端接口）",
   "type": "module",
   "scripts": {

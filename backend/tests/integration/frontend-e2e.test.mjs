@@ -40,7 +40,13 @@ try {
     && (await page.locator('.cm-login-pitch').count()) === 1
     && (await page.locator('.cm-login-foot').count()) === 1)
   ck('2×2 玻璃能力卡片', (await page.locator('.cm-login-feature').count()) === 4)
-  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes('Alpha 09'))
+  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes('Alpha 10'))
+  const versionRightAligned = await page.evaluate(() => {
+    const top = document.querySelector('.cm-login-top').getBoundingClientRect()
+    const badge = document.querySelector('.cm-login-version').getBoundingClientRect()
+    return Math.abs(top.right - badge.right) <= 2
+  })
+  ck('登录页顶部版本徽章右对齐', versionRightAligned)
   ck('登录页无横向溢出', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
   ck('无外部资源加载', (await page.evaluate(() => [...document.querySelectorAll('img[src],link[href]')]
     .filter((el) => /^https?:\/\//i.test(el.getAttribute('src') || el.getAttribute('href') || '')).length)) === 0)

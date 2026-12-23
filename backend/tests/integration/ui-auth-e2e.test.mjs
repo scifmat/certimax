@@ -141,12 +141,16 @@ try {
   const certAfter = rolesAfter.find((r) => r.code === 'CERT_ADMIN')
   ck('授权仅写入 secret:view', (certAfter.permissions || []).includes('secret:view') && !(certAfter.permissions || []).includes('secret:grant') && !(certAfter.permissions || []).includes('user:manage'))
 
-  // 复现场景：角色权限配置不可把系统管理权限（含“敏感信息查看授权管理”）勾选给证书管理员
+  // 复现场景：角色权限配置不渲染空的「系统管理」分组，顶部提示给出正确入口引导
   await goto('#/system/roles')
   await page.locator('.role-item').filter({ hasText: '证书管理员' }).first().click()
   await page.waitForTimeout(400)
-  const permLabels = await page.locator('.perm-group .el-checkbox').allTextContents()
-  ck('角色权限配置不展示系统管理权限勾选项', !permLabels.some((t) => /敏感信息查看授权管理|用户管理|部门树管理|角色权限配置|审计日志|备份管理|系统基础配置/.test(t)), `count=${permLabels.length}`)
+  const groupTitles = await page.locator('.perm-group-title').allTextContents()
+  const selectableLabels = await page.locator('.perm-group .el-checkbox-group .el-checkbox').allTextContents()
+  const alertText = await txt('.cm-card .el-alert')
+  ck('角色权限配置不渲染空的系统管理分组', !groupTitles.includes('系统管理') && groupTitles.length > 0, groupTitles.join('|'))
+  ck('系统管理权限不出现在可勾选项中', !selectableLabels.some((t) => /用户管理|部门树管理|角色权限配置|预警规则配置|敏感信息查看授权管理|审计日志|备份管理|系统基础配置/.test(t)), `count=${selectableLabels.length}`)
+  ck('顶部提示含敏感信息查看入口引导', alertText.includes('系统管理权限仅系统管理员可用') && alertText.includes('敏感信息查看权限'))
   const illegalSave = await api('/roles/' + certRole.id, { method: 'PUT', body: JSON.stringify({
     name: '证书管理员', description: '', data_scope: 'ALL', permissions: ['dashboard:view', 'secret:grant']
   }) })

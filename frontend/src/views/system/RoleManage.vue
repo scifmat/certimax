@@ -48,15 +48,15 @@
 
         <div class="cm-section-title">权限矩阵</div>
         <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px"
-          title="系统管理权限（用户、部门、角色、预警、敏感信息查看授权管理、审计、备份、系统配置）仅系统管理员角色可用，不可分配给其他角色。" />
-        <div v-for="g in PERMISSION_GROUPS" :key="g.menu" class="perm-group">
+          title="系统管理权限仅系统管理员可用；开通敏感信息明文查看请前往「系统管理 → 敏感信息查看权限」页面。" />
+        <div v-for="g in visibleGroups" :key="g.menu" class="perm-group">
           <div class="perm-group-title">{{ g.menu }}</div>
           <el-checkbox-group v-model="form.permissions" :disabled="formDisabled">
             <el-checkbox v-for="item in normalItems(g)" :key="item.code" :value="item.code">{{ PERMISSION_LABEL[item.code] }}</el-checkbox>
           </el-checkbox-group>
           <div v-if="specialItem(g)" class="perm-special">
             <el-checkbox :model-value="false" disabled>{{ PERMISSION_LABEL[specialItem(g).code] }}</el-checkbox>
-            <div class="cm-muted cm-small">由「敏感信息查看权限」页面单独授权；不在角色权限矩阵中修改。</div>
+            <div class="cm-muted cm-small">由「系统管理 → 敏感信息查看权限」页面单独授权（<code>secret:view</code>）；不在角色权限矩阵中修改。</div>
           </div>
         </div>
 
@@ -93,6 +93,7 @@ const formDisabled = computed(() => !canManage.value || locked.value)
 
 const normalItems = (g) => g.items.filter((i) => i.code !== 'secret:view' && !SYSTEM_PERMISSION_CODES.includes(i.code))
 const specialItem = (g) => g.items.find((i) => i.code === 'secret:view')
+const visibleGroups = computed(() => PERMISSION_GROUPS.filter((g) => normalItems(g).length || specialItem(g)))
 
 function selectRole(r) {
   isCreating.value = false
@@ -163,5 +164,6 @@ onMounted(loadData)
 .perm-group { padding: 10px 0; border-top: 1px solid #eef1f5; }
 .perm-group-title { font-size: 13px; font-weight: 600; color: var(--cm-text-secondary); margin-bottom: 6px; }
 .perm-special { width: 100%; padding: 4px 0 4px 8px; }
+.perm-special code { padding: 0 4px; border-radius: 3px; background: #f2f4f8; font-size: 12px; }
 @media (max-width: 1100px) { .role-layout { grid-template-columns: 1fr; } }
 </style>

@@ -240,7 +240,7 @@ async function submit() {
 .cm-login-top {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: 14px;
 }
 
