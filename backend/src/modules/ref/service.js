@@ -8,24 +8,28 @@ function scopeOf(user) {
   return role ? role.data_scope : 'SELF'
 }
 
-/** 引用用户：id / name / dept_id / status / employment_status */
+/** 引用用户：id / name / deptId / deptName / status / employmentStatus（JOIN 部门表，保留完整子部门名称） */
 export function refUsers(user) {
   const db = getDb()
   const scope = scopeOf(user)
-  const where = ["status = 'ENABLED'", "employment_status <> 'LEFT'"]
+  const where = ["u.status = 'ENABLED'", "u.employment_status <> 'LEFT'"]
   const params = []
   if (scope === 'DEPT_TREE') {
     const ids = deptTreeIds(user.dept_id)
-    where.push(`dept_id IN (${ids.map(() => '?').join(',')})`)
+    where.push(`u.dept_id IN (${ids.map(() => '?').join(',')})`)
     params.push(...ids)
   } else if (scope === 'SELF') {
     // 仅本人 + 本部门最小集
-    where.push('(id = ? OR dept_id = ?)')
+    where.push('(u.id = ? OR u.dept_id = ?)')
     params.push(user.id, user.dept_id)
   }
-  return db.prepare(`SELECT id, name, dept_id, status, employment_status FROM users
-    WHERE ${where.join(' AND ')} ORDER BY dept_id, id`).all(...params)
-    .map((u) => ({ id: u.id, name: u.name, deptId: u.dept_id, status: u.status, employmentStatus: u.employment_status }))
+  return db.prepare(`SELECT u.id, u.name, u.dept_id, d.name AS dept_name, u.status, u.employment_status
+    FROM users u LEFT JOIN departments d ON d.id = u.dept_id
+    WHERE ${where.join(' AND ')} ORDER BY u.dept_id, u.id`).all(...params)
+    .map((u) => ({
+      id: u.id, name: u.name, deptId: u.dept_id, deptName: u.dept_name || '',
+      status: u.status, employmentStatus: u.employment_status
+    }))
 }
 
 /** 引用部门树：id / name / parent_id / manager_user_id / sort_order（必要字段） */

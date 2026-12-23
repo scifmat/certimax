@@ -63,15 +63,10 @@
 
           <!-- 部门 -->
           <template v-else-if="f.type === 'dept'">
-            <el-tree-select
+            <DeptTreeSelect
               v-model="form[f.key]"
               :data="deptOptions"
-              node-key="id"
-              :props="{ label: 'name', children: 'children' }"
-              check-strictly
-              clearable
               placeholder="请选择归属部门"
-              style="width: 100%"
               @change="onFieldChange(f.key)"
             />
           </template>
@@ -174,6 +169,8 @@ import { refApi } from '@/api/ref'
 import { COMMON_FIELDS, EXTENSION_FIELDS, CATEGORIES, SUBCATEGORIES, CATEGORY_LABEL } from '@/utils/constants'
 import { validateCredential } from '@/utils/rules'
 import { showFirstError } from '@/utils/feedback'
+import { formatUserName } from '@/utils/user-format'
+import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 
 // 新建 / 编辑凭证表单：字段来自 constants.js，前端校验即时反馈，保存走真实接口，后端校验为最终防线
 const props = defineProps({
@@ -218,7 +215,7 @@ async function loadMeta() {
   metaError.value = ''
   try {
     const [users, depts] = await Promise.all([refApi.users(), refApi.departmentsTree()])
-    userList.value = (Array.isArray(users) ? users : []).map((u) => ({ ...u, dept_id: u.dept_id ?? u.deptId, employment_status: u.employment_status ?? u.employmentStatus }))
+    userList.value = (Array.isArray(users) ? users : []).map((u) => ({ ...u, dept_id: u.dept_id ?? u.deptId, dept_name: u.deptName ?? u.dept_name, employment_status: u.employment_status ?? u.employmentStatus }))
     deptList.value = Array.isArray(depts) ? depts : []
     if (!userList.value.length || !deptList.value.length) metaError.value = '引用数据加载失败，请重试'
   } catch {
@@ -314,8 +311,7 @@ function userOptions(currentId) {
 }
 
 function userLabel(u) {
-  const suffix = u.employment_status === 'LEFT' ? '（已离职）' : u.status !== 'ENABLED' ? '（已停用）' : ''
-  return `${u.name} · ${u.dept_name || '—'}${suffix}`
+  return formatUserName(u, { withStatus: true })
 }
 
 function payload() {

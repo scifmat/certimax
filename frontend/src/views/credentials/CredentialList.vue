@@ -37,17 +37,16 @@
           </el-select>
         </el-form-item>
         <el-form-item label="归属部门">
-          <el-tree-select v-model="filters.owner_dept_id" :data="refDepts" node-key="id" :props="{ label:'name', children:'children' }"
-            check-strictly clearable placeholder="全部部门" style="width:180px" />
+          <DeptTreeSelect v-model="filters.owner_dept_id" :data="refDepts" placeholder="全部部门" width="180px" />
         </el-form-item>
         <el-form-item label="归属人">
-          <el-select v-model="filters.owner_user_id" clearable filterable placeholder="全部" style="width:130px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="u.name" /></el-select>
+          <el-select v-model="filters.owner_user_id" clearable filterable placeholder="全部" style="width:160px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
         </el-form-item>
         <el-form-item label="保管人">
-          <el-select v-model="filters.custodian_user_id" clearable filterable placeholder="全部" style="width:130px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="u.name" /></el-select>
+          <el-select v-model="filters.custodian_user_id" clearable filterable placeholder="全部" style="width:160px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
         </el-form-item>
         <el-form-item label="账号责任人">
-          <el-select v-model="filters.account_owner_user_id" clearable filterable placeholder="全部" style="width:130px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="u.name" /></el-select>
+          <el-select v-model="filters.account_owner_user_id" clearable filterable placeholder="全部" style="width:160px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
         </el-form-item>
         <el-form-item label="到期日">
           <el-date-picker v-model="expiryRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="起" end-placeholder="止" style="width:230px" />
@@ -170,9 +169,9 @@
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px" title="至少指定一项；新责任人必须是启用状态。" />
       <el-alert v-if="transferMetaError" type="error" :closable="false" show-icon style="margin-bottom:12px" :title="transferMetaError" />
       <el-form label-width="110px">
-        <el-form-item label="归属人"><el-select v-model="batchTransfer.ownerUserId" clearable filterable placeholder="留空表示不转移" style="width:100%"><el-option v-for="u in transferUsers" :key="u.id" :value="u.id" :label="u.name" /></el-select></el-form-item>
-        <el-form-item label="保管人"><el-select v-model="batchTransfer.custodianUserId" clearable filterable placeholder="留空表示不转移" style="width:100%"><el-option v-for="u in transferUsers" :key="u.id" :value="u.id" :label="u.name" /></el-select></el-form-item>
-        <el-form-item label="账号责任人"><el-select v-model="batchTransfer.accountOwnerUserId" clearable filterable placeholder="留空表示不转移" style="width:100%"><el-option v-for="u in transferUsers" :key="u.id" :value="u.id" :label="u.name" /></el-select></el-form-item>
+        <el-form-item label="归属人"><el-select v-model="batchTransfer.ownerUserId" clearable filterable placeholder="留空表示不转移" style="width:100%"><el-option v-for="u in transferUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select></el-form-item>
+        <el-form-item label="保管人"><el-select v-model="batchTransfer.custodianUserId" clearable filterable placeholder="留空表示不转移" style="width:100%"><el-option v-for="u in transferUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select></el-form-item>
+        <el-form-item label="账号责任人"><el-select v-model="batchTransfer.accountOwnerUserId" clearable filterable placeholder="留空表示不转移" style="width:100%"><el-option v-for="u in transferUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select></el-form-item>
       </el-form>
       <template #footer><el-button @click="batchTransfer.visible=false">取消</el-button><el-button type="primary" @click="submitBatchTransfer">确认转移</el-button></template>
     </el-dialog>
@@ -195,6 +194,8 @@ import { credentialsApi } from '@/api/credentials'
 import { refApi } from '@/api/ref'
 import { CATEGORIES, SUBCATEGORIES, SUBCATEGORY_LABEL, DISPLAY_STATUS } from '@/utils/constants'
 import { daysLeftText } from '@/utils/date'
+import { formatUserName } from '@/utils/user-format'
+import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import CredentialForm from './CredentialForm.vue'

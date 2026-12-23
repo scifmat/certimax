@@ -102,8 +102,7 @@
               </el-select>
             </el-form-item>
             <el-form-item label="归属部门">
-              <el-tree-select v-model="ex.deptId" :data="deptTree" node-key="id" :props="{ label: 'name', children: 'children' }"
-                default-expand-all check-strictly clearable placeholder="全部部门（含下级）" style="width:220px" />
+              <DeptTreeSelect v-model="ex.deptId" :data="deptTree" placeholder="全部部门（含下级）" width="220px" />
             </el-form-item>
             <el-form-item><el-button @click="resetExportFilters">重置筛选</el-button></el-form-item>
           </el-form>
@@ -136,6 +135,7 @@ import { importExportApi, isMasked } from '@/api/import-export'
 import { refApi } from '@/api/ref'
 import { CATEGORIES, DISPLAY_STATUS } from '@/utils/constants'
 import { todayLocal, formatDateTime } from '@/utils/date'
+import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
 

@@ -38,14 +38,12 @@
             <el-input v-model="form.name" maxlength="50" show-word-limit placeholder="同级下唯一，不超过 50 字符" />
           </el-form-item>
           <el-form-item label="上级部门">
-            <el-tree-select v-model="form.parent_id" :data="parentTree" node-key="id"
-              :props="{ label: 'name', children: 'children' }" check-strictly clearable default-expand-all
-              placeholder="无（顶级部门）" style="width: 100%" />
+            <DeptTreeSelect v-model="form.parent_id" :data="parentTree" placeholder="无（顶级部门）" />
             <div class="cm-muted cm-small">根部门可留空；上级部门不能是自己或自己的下级部门。</div>
           </el-form-item>
           <el-form-item label="部门负责人">
             <el-select v-model="form.manager_user_id" clearable filterable placeholder="未设置" style="width: 100%">
-              <el-option v-for="u in managerOptions" :key="u.id" :value="u.id" :label="`${u.name}（${u.login_account}）`" />
+              <el-option v-for="u in managerOptions" :key="u.id" :value="u.id" :label="formatUserName(u)" />
             </el-select>
           </el-form-item>
           <el-form-item label="排序">
@@ -74,6 +72,8 @@ import { useSessionStore } from '@/stores/session'
 import { departmentsApi } from '@/api/departments'
 import { usersApi } from '@/api/users'
 import { credentialsApi } from '@/api/credentials'
+import { formatUserName } from '@/utils/user-format'
+import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
 
 const session = useSessionStore()

@@ -9,6 +9,18 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.07] - 2026-12-23
+
+### Fixed
+
+- **用户下拉统一格式，消除「· —」「· 一」后缀**：`GET /api/ref/users` 现 `LEFT JOIN departments` 返回完整子部门名称 `deptName`（仍按登录用户数据范围过滤且仅返回最小字段）；新增前端统一格式化函数 `formatUserName()`（有部门显示「姓名（部门名）」，无部门只显示「姓名」），覆盖凭证归属人/保管人/账号责任人、筛选、批量转移、续期经办人/改派/批量创建、授权与部门负责人选择器。
+- **用户管理所属部门显示「—」与子部门回显**：`UserManage.vue` 的 `deptName()` 原本只查顶级部门，现递归查找任意层级部门并回退接口 `dept_name`；`/api/users` 创建、编辑、列表及引用接口对子部门 `dept_id` 的保存与返回全链路核对通过，筛选与编辑回显同步生效。
+
+### Changed
+
+- **统一部门树选择器 `DeptTreeSelect.vue`**：默认展开首个顶级（或已选部门所在顶级）、顶级手风琴折叠、点击部门名称选中本级、点击箭头展开下级（`check-strictly` + `expand-on-click-node=false` + `render-after-expand=false`），下拉顶部提示「点击部门名称选择本级，点击箭头展开下级」；复用至凭证归属部门、用户管理所属部门与筛选、部门上级部门、导入导出部门筛选。保留「归属人变更后归属部门自动跟随、可手工修改」逻辑。
+- 补充 `qa-p0` 后端子部门链路断言与 `qa-e2e` 前端联动回归；同步版本至 `1.0.0-alpha.07`。
+
 ## [1.0.0-alpha.06] - 2026-12-23
 
 ### Changed

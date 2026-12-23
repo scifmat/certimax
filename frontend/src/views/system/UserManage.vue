@@ -20,9 +20,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="所属部门">
-          <el-select v-model="filters.deptId" clearable placeholder="全部部门" style="width: 180px">
-            <el-option v-for="d in deptOptions" :key="d.id" :value="d.id" :label="d.label" />
-          </el-select>
+          <DeptTreeSelect v-model="filters.deptId" :data="deptTree" placeholder="全部部门" width="180px" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="filters.status" clearable placeholder="全部状态" style="width: 120px">
@@ -85,7 +83,7 @@
           <el-select v-model="createForm.roleId" style="width:100%"><el-option v-for="r in roles" :key="r.id" :value="r.id" :label="`${r.name}（${r.code}）`" /></el-select>
         </el-form-item>
         <el-form-item label="所属部门" prop="deptId">
-          <el-select v-model="createForm.deptId" style="width:100%"><el-option v-for="d in deptOptions" :key="d.id" :value="d.id" :label="d.label" /></el-select>
+          <DeptTreeSelect v-model="createForm.deptId" :data="deptTree" placeholder="请选择所属部门" />
         </el-form-item>
         <el-form-item label="工号"><el-input v-model="createForm.employeeNo" maxlength="32" /></el-form-item>
       </el-form>
@@ -98,7 +96,7 @@
         <el-form-item label="姓名" prop="name"><el-input v-model="editForm.name" maxlength="50" /></el-form-item>
         <el-form-item label="工号"><el-input v-model="editForm.employeeNo" maxlength="32" /></el-form-item>
         <el-form-item label="角色" prop="roleId"><el-select v-model="editForm.roleId" style="width:100%"><el-option v-for="r in roles" :key="r.id" :value="r.id" :label="`${r.name}（${r.code}）`" /></el-select></el-form-item>
-        <el-form-item label="所属部门" prop="deptId"><el-select v-model="editForm.deptId" style="width:100%"><el-option v-for="d in deptOptions" :key="d.id" :value="d.id" :label="d.label" /></el-select></el-form-item>
+        <el-form-item label="所属部门" prop="deptId"><DeptTreeSelect v-model="editForm.deptId" :data="deptTree" placeholder="请选择所属部门" /></el-form-item>
       </el-form>
       <template #footer><el-button @click="editVisible = false">取消</el-button><el-button type="primary" @click="submitEdit">保存</el-button></template>
     </el-dialog>
@@ -150,6 +148,8 @@ import { credentialsApi } from '@/api/credentials'
 import { renewalsApi } from '@/api/renewals'
 import { todayLocal, formatDateTime } from '@/utils/date'
 import { validatePassword } from '@/utils/password-rules'
+import { formatUserName } from '@/utils/user-format'
+import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 
@@ -164,6 +164,7 @@ const credentials = ref([])
 
 const mapUser = (u) => ({
   id: u.id, name: u.name, account: u.login_account, roleId: u.role_id, deptId: u.dept_id,
+  deptName: u.dept_name || '',
   employeeNo: u.employee_no, isSuperAdmin: !!u.is_super_admin, status: u.status,
   employmentStatus: u.employment_status, lockedUntil: u.locked_until,
   lastLoginAt: u.last_login_at
@@ -171,15 +172,20 @@ const mapUser = (u) => ({
 const filters = reactive({ keyword: '', roleId: '', deptId: '', status: '' })
 function resetFilters() { Object.assign(filters, { keyword: '', roleId: '', deptId: '', status: '' }) }
 
-function flattenDepts(nodes, depth = 0, out = []) {
-  for (const n of nodes) {
-    out.push({ id: n.id, label: `${'　'.repeat(depth)}${depth ? '└ ' : ''}${n.name}` })
-    if (n.children?.length) flattenDepts(n.children, depth + 1, out)
+// 递归查找任意层级部门名称（含子部门），不再只查顶级
+function findDeptName(nodes, id) {
+  for (const n of nodes || []) {
+    if (n.id === id) return n.name
+    const hit = findDeptName(n.children, id)
+    if (hit) return hit
   }
-  return out
+  return ''
 }
-const deptOptions = computed(() => flattenDepts(deptTree.value))
-const deptName = (id) => deptTree.value.find((d) => d.id === id)?.name || '—'
+const deptName = (id) => {
+  const fromTree = findDeptName(deptTree.value, id)
+  if (fromTree) return fromTree
+  return users.value.find((u) => u.deptId === id)?.deptName || '—'
+}
 const rows = computed(() => {
   const kw = filters.keyword.trim().toLowerCase()
   return users.value.filter((u) => {
@@ -292,7 +298,7 @@ const blockedTasks = computed(() => (blocked.value.user ? openTasksOf(blocked.va
 const reassign = reactive({ visible: false, user: null, picks: {}, bulk: '' })
 const reassignTasks = computed(() => (reassign.user ? openTasksOf(reassign.user.id) : []))
 const assigneeOptions = computed(() => users.value.filter((u) => u.status === 'ENABLED' && u.employmentStatus !== 'LEFT' && (!reassign.user || u.id !== reassign.user.id))
-  .map((u) => ({ id: u.id, label: `${u.name}（${u.account}）` })))
+  .map((u) => ({ id: u.id, label: formatUserName(u) })))
 
 async function loadOpenTasks(userId) {
   try {

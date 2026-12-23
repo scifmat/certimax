@@ -47,6 +47,7 @@ import { renewalsApi } from '@/api/renewals'
 import { refApi } from '@/api/ref'
 import { CATEGORY_LABEL, TRIGGER_TYPES } from '@/utils/constants'
 import { todayLocal } from '@/utils/date'
+import { formatUserName } from '@/utils/user-format'
 
 const props = defineProps({ visible: { type: Boolean, default: false }, presetCredentialId: { type: Number, default: null } })
 const emit = defineEmits(['update:visible', 'created'])
@@ -61,9 +62,8 @@ const submitting = ref(false)
 const metaError = ref('')
 const triggerOptions = Object.entries(TRIGGER_TYPES).map(([value, label]) => ({ value, label }))
 const credentialOptions = credentials
-const deptNames = ref(new Map())
 const assigneeOptions = computed(() => users.value.filter((u) => u.status === 'ENABLED')
-  .map((u) => ({ id: u.id, label: `${u.name} · ${deptNames.value.get(u.deptId ?? u.dept_id) || ''}` })))
+  .map((u) => ({ id: u.id, label: formatUserName(u) })))
 
 function expiryText(c) {
   if (!c.is_long_term && c.expiry_date) return `到期 ${c.expiry_date}`
@@ -91,13 +91,9 @@ async function loadOptions() {
   loading.value = true
   metaError.value = ''
   try {
-    const [creds, us, depts] = await Promise.all([renewalsApi.creatableCredentials(), refApi.users(), refApi.departmentsTree()])
+    const [creds, us] = await Promise.all([renewalsApi.creatableCredentials(), refApi.users()])
     credentials.value = creds || []
     users.value = us || []
-    const map = new Map()
-    const walk = (nodes) => { for (const n of nodes || []) { map.set(n.id, n.name); walk(n.children) } }
-    walk(depts)
-    deptNames.value = map
     if (!users.value.length) metaError.value = '引用数据加载失败，请重试'
   } catch {
     credentials.value = []; users.value = []

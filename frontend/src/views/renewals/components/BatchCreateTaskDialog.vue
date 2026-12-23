@@ -37,6 +37,7 @@ import { renewalsApi } from '@/api/renewals'
 import { refApi } from '@/api/ref'
 import { TRIGGER_TYPES } from '@/utils/constants'
 import { todayLocal } from '@/utils/date'
+import { formatUserName } from '@/utils/user-format'
 
 const props = defineProps({ visible: { type: Boolean, default: false }, credentialIds: { type: Array, default: () => [] } })
 const emit = defineEmits(['update:visible', 'created'])
@@ -48,9 +49,8 @@ const users = ref([])
 const loading = ref(false)
 const submitting = ref(false)
 const metaError = ref('')
-const deptNames = ref(new Map())
 const assigneeOptions = computed(() => users.value.filter((u) => u.status === 'ENABLED' && u.employmentStatus !== 'LEFT')
-  .map((u) => ({ id: u.id, label: `${u.name}（${deptNames.value.get(u.deptId) || ''}）` })))
+  .map((u) => ({ id: u.id, label: formatUserName(u) })))
 
 function localDate(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
 function disableBeforeToday(d) { return localDate(d) < todayLocal() }
@@ -63,12 +63,7 @@ async function loadUsers() {
   loading.value = true
   metaError.value = ''
   try {
-    const [us, depts] = await Promise.all([refApi.users(), refApi.departmentsTree()])
-    users.value = us || []
-    const map = new Map()
-    const walk = (nodes) => { for (const n of nodes || []) { map.set(n.id, n.name); walk(n.children) } }
-    walk(depts)
-    deptNames.value = map
+    users.value = (await refApi.users()) || []
     if (!users.value.length) metaError.value = '引用数据加载失败，请重试'
   } catch { users.value = []; metaError.value = '引用数据加载失败，请重试' } finally { loading.value = false }
 }

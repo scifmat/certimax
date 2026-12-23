@@ -60,7 +60,7 @@
       <el-form label-width="110px">
         <el-form-item label="选择用户" required>
           <el-select v-model="userGrant.userId" filterable placeholder="请选择用户" style="width: 100%">
-            <el-option v-for="u in candidateUsers" :key="u.id" :value="u.id" :label="`${u.name}（${u.login_account}）`" />
+            <el-option v-for="u in candidateUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" />
           </el-select>
         </el-form-item>
         <el-form-item label="授权原因" required><el-input v-model="userGrant.reason" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="请填写授权原因" /></el-form-item>
@@ -77,6 +77,7 @@ import { grantsApi } from '@/api/secret-grants'
 import { rolesApi } from '@/api/roles'
 import { usersApi } from '@/api/users'
 import { SECRET_TYPES } from '@/utils/constants'
+import { formatUserName } from '@/utils/user-format'
 import { formatDateTime } from '@/utils/date'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'

@@ -119,6 +119,7 @@ import { refApi } from '@/api/ref'
 import StatusTag from '@/components/StatusTag.vue'
 import FileManager from '@/components/FileManager.vue'
 import { todayLocal, formatDateTime, diffDays } from '@/utils/date'
+import { formatUserName } from '@/utils/user-format'
 
 const props = defineProps({ taskId: { type: Number, default: null }, visible: { type: Boolean, default: false } })
 const emit = defineEmits(['update:visible', 'changed'])
@@ -127,7 +128,6 @@ const router = useRouter()
 const task = ref(null)
 const loading = ref(false)
 const users = ref([])
-const deptNames = ref(new Map())
 const evidenceCount = ref(0)
 
 function mapTask(t) {
@@ -158,12 +158,7 @@ async function loadTask() {
 }
 async function loadUsers() {
   try {
-    const [us, depts] = await Promise.all([refApi.users(), refApi.departmentsTree()])
-    users.value = us || []
-    const map = new Map()
-    const walk = (nodes) => { for (const n of nodes || []) { map.set(n.id, n.name); walk(n.children) } }
-    walk(depts)
-    deptNames.value = map
+    users.value = (await refApi.users()) || []
   } catch { users.value = [] }
 }
 watch(() => [props.visible, props.taskId], ([v]) => { if (v) { loadTask(); loadUsers() } }, { immediate: true })
@@ -188,7 +183,7 @@ const costText = computed(() => task.value?.costActualCents === null || task.val
 const newExpiryText = computed(() => task.value?.status !== 'COMPLETED' ? '—'
   : task.value.newIsLongTerm ? '长期有效' : (task.value.newExpiryDate || '—'))
 const assigneeCandidates = computed(() => users.value.filter((u) => u.status === 'ENABLED' && u.id !== task.value?.assigneeUserId)
-  .map((u) => ({ id: u.id, label: `${u.name} · ${deptNames.value.get(u.deptId) || ''}` })))
+  .map((u) => ({ id: u.id, label: formatUserName(u) })))
 
 function goCredential() { if (task.value) router.push(`/credentials/${task.value.credentialId}`) }
 async function act(fn, msg) {
