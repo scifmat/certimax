@@ -35,6 +35,16 @@ try {
   ck('声明不提供注册/找回', body.includes('不提供用户注册') && body.includes('找回密码'))
   ck('首次使用说明存在', body.includes('首次使用') && body.includes('bootstrap'))
 
+  // 1b. 登录页左侧品牌主视觉与版本、响应式
+  ck('左侧三段结构', (await page.locator('.cm-login-top').count()) === 1
+    && (await page.locator('.cm-login-pitch').count()) === 1
+    && (await page.locator('.cm-login-foot').count()) === 1)
+  ck('2×2 玻璃能力卡片', (await page.locator('.cm-login-feature').count()) === 4)
+  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes('Alpha 06'))
+  ck('登录页无横向溢出', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+  ck('无外部资源加载', (await page.evaluate(() => [...document.querySelectorAll('img[src],link[href]')]
+    .filter((el) => /^https?:\/\//i.test(el.getAttribute('src') || el.getAttribute('href') || '')).length)) === 0)
+
   // 2. 用初始密码登录 → 强制跳改密页
   const inputs = page.locator('.cm-login-card input')
   await inputs.nth(0).fill('admin')
@@ -66,6 +76,23 @@ try {
   const menus = await page.locator('.cm-menu-wrap .el-menu-item').allTextContents()
   ck('系统管理员看到系统管理菜单', menus.some((m) => m.includes('系统管理')) || (await txt('.cm-menu-wrap')).includes('系统管理'))
   ck('工作台渲染', (await txt('.cm-content')).length > 50)
+
+  // 5b. 个人中心最近登录时间（Asia/Shanghai YYYY-MM-DD HH:mm）与刷新后持久性
+  const openProfileLastLogin = async () => {
+    await page.locator('.cm-user-chip').click()
+    await page.getByText('个人中心').click()
+    await page.waitForTimeout(300)
+    return (await txt('.cm-kv')).replace(/\s+/g, ' ')
+  }
+  const profileText = await openProfileLastLogin()
+  const lastMatch = /最近登录\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/.exec(profileText)
+  ck('个人中心显示最近登录时间', !!lastMatch, lastMatch ? lastMatch[1] : profileText.slice(0, 140))
+  await page.locator('.el-dialog__headerbtn').first().click()
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForTimeout(400)
+  const profileText2 = await openProfileLastLogin()
+  ck('刷新后个人中心仍显示最近登录', /最近登录\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(profileText2))
+  await page.locator('.el-dialog__headerbtn').first().click()
 
   // 6. 访问用户管理（真实后端接口）
   await page.evaluate(() => { location.hash = '#/system/users' })

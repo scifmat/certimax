@@ -9,6 +9,16 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.06] - 2026-12-23
+
+### Changed
+
+- **部署版登录页左侧现代化重设计**（`frontend/src/views/Login.vue`）：按顶部品牌区 / 中部主视觉区 / 底部版权区三段式 flex 布局重排，解决内容全部居中堆叠的问题；深海军蓝渐变背景叠加低透明度网格、径向蓝光晕与纯 CSS/SVG 几何圆环斜线；主视觉改为中文胶囊标签 + 两行渐变高亮标题 + 2×2 玻璃能力卡片（统一图标容器、字号与间距）；版本徽章与版权行均读取单一来源版本；补齐 1366×768、1920×1080、125% 缩放及 ≤1024px 响应式适配。右侧登录功能与提示保持不变，不引入外部图片/字体/CDN。
+
+### Fixed
+
+- **个人中心「最近登录」显示「—」**：根因是 `backend/src/modules/auth/service.js` 的 `getMe()` 未返回 `lastLoginAt` 字段（登录成功时 `users.last_login_at` 已写 UTC 时间戳，前端 `session` 与 `AppLayout` 已按 `lastLoginAt` + Asia/Shanghai 格式化绑定）。现由登录响应与 `/api/auth/me` 统一返回 `lastLoginAt`，登录、刷新、首次初始化管理员改密重登后均可正常显示 `YYYY-MM-DD HH:mm`；`auth-flow` 与前端联调 E2E 补充对应断言。
+
 ## [1.0.0-alpha.05] - 2026-12-23
 
 ### Fixed

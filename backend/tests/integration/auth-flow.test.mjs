@@ -47,6 +47,7 @@ async function run() {
   ck('登录成功', r.status === 200 && r.json.code === 0, `status=${r.status}`)
   ck('返回 mustChangePassword', r.json.data?.mustChangePassword === true)
   ck('返回权限码集合', Array.isArray(r.json.data?.me?.permissions) && r.json.data.me.permissions.length > 0, `perms=${r.json.data?.me?.permissions?.length}`)
+  ck('登录响应含非空 lastLoginAt', !!r.json.data?.me?.lastLoginAt && !Number.isNaN(Date.parse(r.json.data.me.lastLoginAt)), r.json.data?.me?.lastLoginAt)
   ck('已设置会话 Cookie', !!cookie)
 
   // 2. 强制改密拦截：访问用户列表应 403 PASSWORD_CHANGE_REQUIRED
@@ -56,6 +57,7 @@ async function run() {
   // 3. 获取本人信息（改密状态下放行）
   r = await api('/api/auth/me')
   ck('改密状态下可获取本人信息', r.status === 200 && r.json.data.account === account)
+  ck('/me 返回非空 lastLoginAt', !!r.json.data?.lastLoginAt && !Number.isNaN(Date.parse(r.json.data.lastLoginAt)), r.json.data?.lastLoginAt)
 
   // 4. 改密（新密码满足策略）
   const newPwd = 'NewP@ssw0rd2026'
@@ -70,6 +72,9 @@ async function run() {
   cookie = ''
   r = await api('/api/auth/login', { method: 'POST', body: { account, password: newPwd }, useCookie: false })
   ck('新密码登录成功', r.status === 200 && r.json.data?.mustChangePassword === false, `status=${r.status}`)
+  ck('首次改密重登后 /me 最近登录非空', !!r.json.data?.me?.lastLoginAt && !Number.isNaN(Date.parse(r.json.data.me.lastLoginAt)), r.json.data?.me?.lastLoginAt)
+  const dbLastLogin = getDb().prepare('SELECT last_login_at, last_login_ip FROM users WHERE login_account = ?').get(account)
+  ck('users.last_login_at 已更新', !!dbLastLogin?.last_login_at && !Number.isNaN(Date.parse(dbLastLogin.last_login_at)), dbLastLogin?.last_login_at)
 
   // 7. 访问用户/部门/角色接口
   r = await api('/api/users')

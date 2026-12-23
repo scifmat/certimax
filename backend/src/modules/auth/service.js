@@ -32,6 +32,7 @@ export function getMe(user) {
     mustChangePassword: !!user.must_change_password,
     status: user.status,
     employmentStatus: user.employment_status,
+    lastLoginAt: user.last_login_at || null,
     canViewSecret
   }
 }
