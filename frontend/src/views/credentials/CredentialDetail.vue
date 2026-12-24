@@ -83,7 +83,8 @@
     <el-alert v-else type="warning" :closable="false" show-icon title="凭证不存在或不在您的数据范围内" />
 
     <CredentialForm v-model="editVisible" :credential-id="credential ? credential.id : null" @saved="loadAll" />
-    <CreateTaskDialog v-model="createTaskVisible" :preset-credential-id="credential ? credential.id : null" @created="onTaskCreated" />
+    <CreateTaskDialog :visible="createTaskVisible" :preset-credential-id="credential ? credential.id : null"
+      @update:visible="createTaskVisible = $event" @created="onTaskCreated" />
 
     <el-dialog v-model="silenceVisible" title="设置静默" width="480px" destroy-on-close append-to-body>
       <el-alert type="info" :closable="false" show-icon style="margin-bottom:12px" title="静默期间该凭证不生成到期预警；静默只停止通知，不影响列表与工作台状态展示。" />

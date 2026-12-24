@@ -20,7 +20,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="所属部门">
-          <DeptTreeSelect v-model="filters.deptId" :data="deptTree" placeholder="全部部门" width="180px" />
+          <DeptTreeSelect v-model="filters.deptId" :data="deptTree" placeholder="全部部门" width="220px" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="filters.status" clearable placeholder="全部状态" style="width: 120px">

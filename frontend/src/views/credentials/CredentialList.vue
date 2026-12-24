@@ -17,54 +17,60 @@
     </PageHeader>
 
     <div class="cm-filter-card">
-      <el-form :inline="true" label-width="76px" @submit.prevent>
-        <el-form-item label="关键字">
-          <el-input v-model="filters.keyword" placeholder="名称 / 编号 / 平台 / 标签" clearable style="width: 240px" @keyup.enter="applyFilters" @clear="applyFilters" />
-        </el-form-item>
-        <el-form-item label="一级分类">
-          <el-select v-model="filters.category" clearable placeholder="全部" style="width: 140px" @change="filters.subcategory=''">
-            <el-option v-for="c in CATEGORIES" :key="c.value" :value="c.value" :label="c.label" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="二级分类">
-          <el-select v-model="filters.subcategory" clearable placeholder="全部" style="width: 150px" :disabled="!filters.category">
-            <el-option v-for="s in SUBCATEGORIES[filters.category] || []" :key="s" :value="s" :label="SUBCATEGORY_LABEL[s]" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="filters.status" clearable placeholder="全部" style="width: 120px">
-            <el-option v-for="(label, value) in DISPLAY_STATUS" :key="value" :value="value" :label="label" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="归属部门">
-          <DeptTreeSelect v-model="filters.owner_dept_id" :data="refDepts" placeholder="全部部门" width="180px" />
-        </el-form-item>
-        <el-form-item label="归属人">
-          <el-select v-model="filters.owner_user_id" clearable filterable placeholder="全部" style="width:160px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
-        </el-form-item>
-        <el-form-item label="保管人">
-          <el-select v-model="filters.custodian_user_id" clearable filterable placeholder="全部" style="width:160px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
-        </el-form-item>
-        <el-form-item label="账号责任人">
-          <el-select v-model="filters.account_owner_user_id" clearable filterable placeholder="全部" style="width:160px"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
-        </el-form-item>
-        <el-form-item label="到期日">
-          <el-date-picker v-model="expiryRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="起" end-placeholder="止" style="width:230px" />
-        </el-form-item>
-        <el-form-item label="长期有效">
-          <el-select v-model="filters.is_long_term" clearable placeholder="全部" style="width:100px"><el-option label="是" value="true" /><el-option label="否" value="false" /></el-select>
-        </el-form-item>
-        <el-form-item label="静默">
-          <el-select v-model="filters.is_silenced" clearable placeholder="全部" style="width:100px"><el-option label="是" value="true" /><el-option label="否" value="false" /></el-select>
-        </el-form-item>
-        <el-form-item label="标签"><el-input v-model="filters.tags" clearable placeholder="标签关键字" style="width:130px" /></el-form-item>
-        <el-form-item label="含已归档">
-          <el-switch v-model="showArchived" @change="applyFilters" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" @click="applyFilters">查询</el-button>
-          <el-button @click="resetFilters">重置</el-button>
-        </el-form-item>
+      <el-form class="cm-query-form" label-width="76px" @submit.prevent>
+        <div class="cm-query-grid">
+          <el-form-item label="关键字">
+            <el-input v-model="filters.keyword" placeholder="名称 / 编号 / 平台 / 标签" clearable @keyup.enter="applyFilters" @clear="applyFilters" />
+          </el-form-item>
+          <el-form-item label="一级分类">
+            <el-select v-model="filters.category" clearable placeholder="全部" @change="filters.subcategory=''">
+              <el-option v-for="c in CATEGORIES" :key="c.value" :value="c.value" :label="c.label" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="二级分类">
+            <el-select v-model="filters.subcategory" clearable placeholder="全部" :disabled="!filters.category">
+              <el-option v-for="s in SUBCATEGORIES[filters.category] || []" :key="s" :value="s" :label="SUBCATEGORY_LABEL[s]" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="状态">
+            <el-select v-model="filters.status" clearable placeholder="全部">
+              <el-option v-for="(label, value) in DISPLAY_STATUS" :key="value" :value="value" :label="label" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="归属部门">
+            <DeptTreeSelect v-model="filters.owner_dept_id" :data="refDepts" placeholder="全部部门" width="100%" />
+          </el-form-item>
+          <el-form-item label="归属人">
+            <el-select v-model="filters.owner_user_id" clearable filterable placeholder="全部"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
+          </el-form-item>
+          <el-form-item label="保管人">
+            <el-select v-model="filters.custodian_user_id" clearable filterable placeholder="全部"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
+          </el-form-item>
+          <el-form-item label="账号责任人">
+            <el-select v-model="filters.account_owner_user_id" clearable filterable placeholder="全部"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
+          </el-form-item>
+          <el-form-item label="到期日">
+            <el-date-picker v-model="expiryRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="起" end-placeholder="止" />
+          </el-form-item>
+          <el-form-item label="长期有效">
+            <el-select v-model="filters.is_long_term" clearable placeholder="全部"><el-option label="是" value="true" /><el-option label="否" value="false" /></el-select>
+          </el-form-item>
+          <el-form-item label="静默">
+            <el-select v-model="filters.is_silenced" clearable placeholder="全部"><el-option label="是" value="true" /><el-option label="否" value="false" /></el-select>
+          </el-form-item>
+          <el-form-item label="标签">
+            <el-input v-model="filters.tags" clearable placeholder="标签关键字" />
+          </el-form-item>
+        </div>
+        <div class="cm-query-actions">
+          <el-form-item label="含已归档">
+            <el-switch v-model="showArchived" @change="applyFilters" />
+          </el-form-item>
+          <div class="cm-query-buttons">
+            <el-button type="primary" @click="applyFilters">查询</el-button>
+            <el-button @click="resetFilters">重置</el-button>
+          </div>
+        </div>
       </el-form>
     </div>
 
@@ -143,7 +149,8 @@
     </div>
 
     <CredentialForm v-model="formVisible" :credential-id="formId" @saved="loadData" />
-    <BatchCreateTaskDialog v-model="batchCreate.visible" :credential-ids="selectedIds.slice()" @created="onBatchCreated" />
+    <BatchCreateTaskDialog :visible="batchCreate.visible" :credential-ids="selectedIds.slice()"
+      @update:visible="batchCreate.visible = $event" @created="onBatchCreated" />
 
     <el-dialog v-model="batchEdit.visible" title="批量修改分类 / 部门 / 标签" width="540px" destroy-on-close append-to-body>
       <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px" :title="`已选 ${selectedIds.length} 条；未填写的项保持不变。`" />

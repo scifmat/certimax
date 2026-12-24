@@ -1,6 +1,6 @@
 <!-- 统一部门树选择器：默认展开首个顶级（或已选部门所在顶级）、顶级手风琴、点击名称选本级、点击箭头展开下级 -->
 <template>
-  <div class="cm-dept-tree-select">
+  <div class="cm-dept-tree-select" :style="{ width }">
     <el-tree-select
       v-if="data && data.length"
       :model-value="modelValue"
@@ -16,7 +16,6 @@
       :disabled="disabled"
       :filterable="filterable"
       :placeholder="placeholder"
-      :style="{ width }"
       :popper-class="showTip ? 'cm-dept-tree-popper' : undefined"
       :fit-input-width="false"
       @update:model-value="emit('update:modelValue', $event)"
@@ -63,20 +62,23 @@ const defaultExpandedKeys = computed(() => {
 </script>
 
 <style>
-/* 根容器在 el-form-item__content（flex）内撑满，避免塌缩成清空按钮宽的方块 */
+/* 宽度由外层容器按 width prop 固定，避免行内表单中塌缩成清空按钮宽的方块 */
 .cm-dept-tree-select {
-  width: 100%;
-  flex: 1 1 auto;
-  min-width: 0;
+  display: inline-block;
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .cm-dept-tree-select .el-select {
   width: 100% !important;
 }
 .cm-dept-tree-select .el-select__wrapper {
   width: 100%;
+  min-width: 0;
   overflow: hidden;
 }
 .cm-dept-tree-select .el-select__selected-item {
+  flex: 1 1 auto;
+  min-width: 0;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
