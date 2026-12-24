@@ -101,6 +101,28 @@ try {
   ck('详情显示基本信息', detailText.includes('E2E营业执照') && detailText.includes('基本信息'))
   ck('详情显示真实页签', detailText.includes('变更历史') && detailText.includes('关联续期任务') && detailText.includes('敏感信息'))
 
+  // 分类扩展字段：中文标签、不泄漏数据库键名与未格式化 ISO 时间
+  const cases = [
+    [r1.data.data?.id, '证照编号 / 统一社会信用代码'],
+    [r2.data.data?.id, '持证人姓名'],
+    [r3.data.data?.id, 'CA 品牌 / 签发机构'],
+    [r4.data.data?.id, '账号 / 登录名']
+  ]
+  let extOk = true, extSample = ''
+  for (const [cid, expectLabel] of cases) {
+    if (!cid) { extOk = false; continue }
+    await page.evaluate((id) => { location.hash = `#/credentials/${id}` }, cid)
+    await page.waitForTimeout(550)
+    await page.locator('.el-tabs__item').nth(1).click()
+    await page.waitForTimeout(250)
+    const extText = await txt('.el-tabs__content .el-tab-pane:visible .cm-kv')
+    if (!extSample) extSample = extText.slice(0, 100)
+    if (!extText.includes(expectLabel) || /custodian_name|last_notify_at|cost_cents|owner_name|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(extText)) extOk = false
+  }
+  ck('四类凭证扩展字段中文标签且无键名/ISO时间直显', extOk, extSample)
+  await page.evaluate((id) => { location.hash = `#/credentials/${id}` }, createdId)
+  await page.waitForTimeout(500)
+
   // 编辑（通过表单抽屉）
   const editBtn = page.locator('button').filter({ hasText: '编辑' }).first()
   if (await editBtn.count()) {

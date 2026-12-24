@@ -109,7 +109,7 @@ import { useSessionStore } from '@/stores/session'
 import { credentialsApi } from '@/api/credentials'
 import { renewalsApi } from '@/api/renewals'
 import CreateTaskDialog from '@/views/renewals/components/CreateTaskDialog.vue'
-import { FIELD_LABEL, CATEGORY_LABEL, SUBCATEGORY_LABEL } from '@/utils/constants'
+import { FIELD_LABEL, EXTENSION_FIELDS, CATEGORY_LABEL, SUBCATEGORY_LABEL } from '@/utils/constants'
 const CHANGE_SOURCE_LABEL = { MANUAL: '手工', IMPORT: '导入', RENEWAL: '续期回写' }
 import { formatDateTime } from '@/utils/date'
 import PageHeader from '@/components/PageHeader.vue'
@@ -154,28 +154,39 @@ const NAME_KEYS = {
   custodian_user_id: 'custodian_name', account_owner_user_id: 'account_owner_name'
 }
 const LIFECYCLE_LABEL = { ACTIVE: '在用', ARCHIVED: '已归档' }
-const displayValue = (key, v) => {
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+const toSnake = (s) => s.replace(/([A-Z])/g, '_$1').toLowerCase()
+// 表单驼峰字段 → 数据库下划线字段（与 CredentialForm.CAMEL_TO_SNAKE 同源）
+const EXT_DB_KEY = { cost: 'cost_cents' }
+const displayValue = (key, v, extra = {}) => {
   if (v === null || v === undefined || v === '') return '—'
   if (BOOL_KEYS.has(key)) return v ? '是' : '否'
   if (key === 'category') return CATEGORY_LABEL[v] || v
   if (key === 'subcategory') return SUBCATEGORY_LABEL[v] || v
   if (key === 'lifecycle') return LIFECYCLE_LABEL[v] || v
+  if (key === 'cost_cents') return `${(Number(v) / 100).toFixed(2)} ${extra.costCurrency || 'CNY'}`
   if (Array.isArray(v)) return v.join('、')
+  if (typeof v === 'string' && ISO_DATETIME_RE.test(v)) return formatDateTime(v)
   return String(v)
 }
 const basicFields = computed(() => !credential.value ? [] : BASIC_KEYS
   .filter((k) => credential.value[k] !== null && credential.value[k] !== undefined && credential.value[k] !== '' && (!Array.isArray(credential.value[k]) || credential.value[k].length))
-  .map((k) => ({ key: k, label: FIELD_LABEL[k] || k, value: displayValue(k, credential.value[NAME_KEYS[k]] || credential.value[k]) })))
+  .map((k) => {
+    const displayKey = NAME_KEYS[k]
+    const v = displayKey ? credential.value[displayKey] : credential.value[k]
+    return { key: k, label: FIELD_LABEL[k] || k, value: v === null || v === undefined || v === '' ? '—' : displayValue(k, v) }
+  }))
+// 仅渲染当前分类定义的扩展字段（白名单），避免把 custodian_name / last_notify_at 等展示或元数据字段当扩展项显示
 const extFields = computed(() => {
   if (!credential.value) return []
-  const skip = new Set([...BASIC_KEYS, 'id', 'state', 'categoryLabel', 'subcategoryLabel', 'owner_name',
-    'owner_dept_name', 'owner_employment', 'owner_status', 'created_by', 'created_at', 'updated_by',
-    'updated_at', 'archived_at', 'archived_by', 'archive_reason', 'ext_json'])
+  const defs = EXTENSION_FIELDS[credential.value.category] || []
   const pairs = []
-  for (const [k, v] of Object.entries(credential.value)) {
-    if (skip.has(k) || k.endsWith('_id') || ['silence_until','silence_reason'].includes(k)) continue
-    if (v === null || v === undefined || v === '' || v === false) continue
-    pairs.push({ key: k, label: FIELD_LABEL[k] || k, value: displayValue(k, v) })
+  for (const f of defs) {
+    const dbKey = EXT_DB_KEY[f.key] || toSnake(f.key)
+    const nameKey = NAME_KEYS[dbKey]
+    const raw = nameKey ? credential.value[nameKey] : credential.value[dbKey]
+    if (raw === null || raw === undefined || raw === '') continue
+    pairs.push({ key: dbKey, label: f.label, value: displayValue(dbKey, raw, { costCurrency: credential.value.cost_currency }) })
   }
   return pairs
 })

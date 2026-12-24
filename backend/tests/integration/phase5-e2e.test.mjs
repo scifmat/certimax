@@ -270,7 +270,11 @@ try {
 
   // ---------- 审计 ----------
   await goto('#/system/audit-logs'); await page.waitForTimeout(900)
-  ck('审计页可见', (await txt('.cm-content')).includes('审计'), (await txt('.cm-content')).slice(0, 60))
+  const auditPageText = await txt('.cm-content')
+  ck('审计页可见', auditPageText.includes('审计'), auditPageText.slice(0, 60))
+  ck('审计动作与详情均中文展示（无英文键名直显）',
+    auditPageText.includes('验证完成') && auditPageText.includes('修正说明') && auditPageText.includes('凭证编号')
+    && !/TASK_COMPLETE|TASK_SUBMIT|TASK_DECLARE|credentialId|newReviewDate|correctionNote/.test(auditPageText))
   const audit = await page.evaluate(async () => {
     const all = (await (await fetch('/api/audit?limit=100')).json()).data
     return JSON.stringify(all || [])

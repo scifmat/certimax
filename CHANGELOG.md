@@ -9,6 +9,14 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.12] - 2026-12-24
+
+### Fixed
+
+- **凭证详情「分类扩展字段」显示数据库键名与日期时间未格式化**：改为按当前分类 `EXTENSION_FIELDS` 白名单渲染并取其中文标签；`custodian_name`、`last_notify_at`、`cost_cents` 等非扩展/展示字段不再混入扩展字段；CA 费用按「元 + 币种」展示（如 `1200.00 CNY`），ISO 时间戳统一格式化为 `YYYY-MM-DD HH:mm`，布尔字段统一显示「是 / 否」，账号责任人显示姓名而非编号。
+- **审计日志动作、对象与详情键名未完全中文化**：前后端 `AUDIT_ACTIONS`、`AUDIT_TARGETS` 补齐全部实际写入的 `TASK_*`、`DEPARTMENT` 等映射（含后端审计 CSV 导出）；`AuditLogs.vue` 补齐 `DETAIL_LABELS` 并对详情中的 ISO 时间戳做本地格式化。
+- 补充 `credentials-e2e`（四类凭证扩展字段中文标签、无键名与 ISO 时间直显）及 `phase5-e2e`（审计动作与详情中文化）回归断言。
+
 ## [1.0.0-alpha.11] - 2026-12-24
 
 ### Changed

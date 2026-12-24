@@ -88,12 +88,25 @@ export const AUDIT_ACTIONS = {
   CRED_CREATE: '新建凭证', CRED_UPDATE: '编辑凭证', CRED_ARCHIVE: '归档凭证',
   CRED_RESTORE: '恢复凭证', CRED_BATCH: '批量操作凭证',
   INIT_ADMIN: '初始化管理员', MIGRATE: '数据库迁移', FORBIDDEN: '越权尝试',
-  CONFIG_UPDATE: '系统配置变更', BACKUP_CREATE: '创建备份', BACKUP_DELETE: '删除备份',
+  CONFIG: '系统配置变更', CONFIG_UPDATE: '系统配置变更',
+  BACKUP_CREATE: '创建备份', BACKUP_DELETE: '删除备份',
   BACKUP_VERIFY: '校验备份', BACKUP_DOWNLOAD: '下载备份', BACKUP_RESTORE: '从备份恢复',
-  BACKUP_CLEANUP: '清理旧备份', HEALTH_CHECK: '健康检查'
+  BACKUP_CLEANUP: '清理旧备份', HEALTH_CHECK: '健康检查',
+  ALERT_RULE: '预警规则变更', ALERT_JOB: '执行预警计算',
+  IMPORT: '导入', EXPORT: '导出',
+  SECRET_GRANT: '敏感信息授权', SECRET_REVOKE: '取消敏感信息授权',
+  SECRET_SAVE: '录入/更新敏感信息', SECRET_CREATE: '录入敏感信息', SECRET_UPDATE: '更新敏感信息',
+  USER_LEFT: '离职标记', USER_SYNC_DEPT: '同步名下凭证部门',
+  CRED_TRANSFER: '转移归属', CRED_SILENCE: '静默设置',
+  DEPT_SAVE: '部门变更', ROLE_SAVE: '角色权限变更',
+  TASK_CREATE: '创建续期任务', TASK_BATCH_CREATE: '批量创建续期任务',
+  TASK_START: '接单', TASK_DECLARE: '申报续期结果', TASK_SUBMIT: '提交待验证',
+  TASK_COMPLETE: '验证完成', TASK_REJECT: '退回', TASK_CANCEL: '取消', TASK_REASSIGN: '改派',
+  TASK_FILE_UPLOAD: '上传证据', TASK_FILE_DELETE: '删除证据'
 }
 
 export const AUDIT_TARGETS = {
-  USER: '用户', DEPARTMENT: '部门', ROLE: '角色', CREDENTIAL: '凭证',
+  USER: '用户', DEPT: '部门', DEPARTMENT: '部门', ROLE: '角色', CREDENTIAL: '凭证',
+  FILE: '附件', SECRET: '敏感信息', BACKUP: '备份',
   SYSTEM: '系统', TASK: '续期任务', CONFIG: '配置'
 }

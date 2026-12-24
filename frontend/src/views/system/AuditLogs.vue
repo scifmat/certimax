@@ -96,25 +96,41 @@ const loading = ref(false)
 const detail = ref({ visible: false, log: null })
 
 const DETAIL_LABELS = {
-  account: '登录账号', name: '名称', role: '角色', dept: '部门', manager: '负责人', parent: '上级部门',
+  account: '登录账号', name: '名称', role: '角色', roleId: '角色', dept: '部门', deptId: '部门',
+  manager: '负责人', parent: '上级部门', parentId: '上级部门编号',
   code: '编码', category: '分类', reason: '原因', failedCount: '失败次数', leftMinutes: '剩余分钟',
-  lockMinutes: '锁定时长（分钟）', credential: '凭证', assignee: '经办人', custodian: '保管人',
-  owner: '归属人', accountOwner: '账号持有人', trigger: '触发方式', triggerType: '触发方式',
-  fileName: '文件名', ownerType: '归属类型', ownerId: '归属编号', success: '成功行数', fail: '失败行数',
+  lockMinutes: '锁定时长（分钟）', credential: '凭证', credentialId: '凭证编号', assignee: '经办人',
+  assigneeId: '经办人编号', custodian: '保管人', owner: '归属人', accountOwner: '账号持有人',
+  trigger: '触发方式', triggerType: '触发方式', dueDate: '期望完成日期', taskIds: '任务编号',
+  fileName: '文件名', file: '文件', fileId: '文件编号', ownerType: '归属类型', ownerId: '归属编号',
+  success: '成功行数', fail: '失败行数', size: '大小', sha256: 'SHA-256', expected: '预期值', actual: '实际值',
   count: '数量', operation: '操作', dataScope: '数据范围', permissions: '权限', filter: '筛选条件',
-  from: '变更前', to: '变更后', before: '变更前', after: '变更后', key: '配置项', value: '值',
-  isSuperAdmin: '超级管理员', newExpiryDate: '新到期日', newIsLongTerm: '新长期有效',
-  newReviewDate: '新复核日期', silenceUntil: '静默截止', secretType: '敏感信息类型', patch: '修改内容', detail: '详情',
+  ids: '编号列表', batchId: '批次编号', error: '错误', generated: '生成数', scanned: '扫描数',
+  skipped: '跳过数', failed: '失败数', failures: '失败明细', byLevel: '按级别', byType: '按类型',
+  from: '变更前', to: '变更后', before: '变更前', after: '变更后', fromName: '原经办人', toName: '新经办人',
+  key: '配置项', value: '值', level: '级别', days: '提前天数', enabled: '启用',
+  isSuperAdmin: '超级管理员', status: '状态', employmentStatus: '在职状态', flag: '标记',
+  syncDept: '同步部门', updated: '更新条数', grant: '授权',
+  newExpiryDate: '新到期日', newIsLongTerm: '新长期有效', newReviewDate: '新复核日期',
+  silenceUntil: '静默截止', until: '静默截止', secretType: '敏感信息类型', patch: '修改内容', detail: '详情',
   cost: '实际费用', completionNotes: '完成说明', correctionNote: '修正说明', correction: '核验修正',
-  declared: '原申报值', final: '修正后值', changes: '差异明细', field: '字段', evidence: '证据数'
+  declared: '原申报值', final: '修正后值', changes: '差异明细', field: '字段', evidence: '证据数',
+  byInitCommand: '初始化命令', encrypted: '已加密', type: '类型'
 }
-const VALUE_ENUMS = { secretType: SECRET_TYPES, triggerType: { MANUAL: '手动', ALERT: '预警触发', REVIEW: '复核' } }
+const VALUE_ENUMS = {
+  secretType: SECRET_TYPES,
+  triggerType: { MANUAL: '手动', ALERT: '预警触发', REVIEW: '定期复核' },
+  employmentStatus: { ACTIVE: '在职', LEFT: '离职' },
+  status: { ENABLED: '启用', DISABLED: '禁用' }
+}
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 
 function readableValue(value, key) {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (Array.isArray(value)) return value.map((v) => readableValue(v, key)).join('、') || '—'
   if (typeof value === 'object') return Object.entries(value).map(([k, v]) => formatEntry(k, v)).join('；')
+  if (typeof value === 'string' && ISO_DATETIME_RE.test(value)) return formatDateTime(value)
   const enums = VALUE_ENUMS[key]
   if (enums && enums[value]) return enums[value]
   return String(value)
