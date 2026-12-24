@@ -15,6 +15,10 @@ import {
   TRIGGER_TYPES, OPEN_STATUSES, CLOSED_STATUSES, ALLOWED_TRANSITIONS,
   STATUS_LABEL, TRIGGER_LABEL, AUDIT_ACTIONS, BATCH_CREATE_MAX
 } from './constants.js'
+import {
+  valuesFromTask, mergeDeclaration, validateDeclaration,
+  diffDeclared, summaryText, auditSnapshot
+} from './declaration.js'
 
 const MAX_FILES = 20
 const MIME_TO_EXT = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' }
@@ -201,7 +205,21 @@ export function listTasks(user, query = {}) {
 
 export function getTask(user, id) {
   const row = getTaskRow(user, id)
-  return { ...row, overdue: isOverdue(row, todayLocal()) }
+  // 零迁移：验证人修正说明与差异记录在 TASK_COMPLETE 审计 detail_json，任务详情按任务编号精确回查
+  const completeAudit = getDb().prepare(`SELECT detail_json FROM audit_logs
+    WHERE action = ? AND target_type = 'TASK' AND target_id = ? ORDER BY id DESC LIMIT 1`).get(AUDIT_ACTIONS.COMPLETE, id)
+  let correctionNote = ''
+  let correctionChanges = null
+  if (completeAudit) {
+    try {
+      const d = JSON.parse(completeAudit.detail_json || '{}')
+      if (d.correction && d.correctionNote) {
+        correctionNote = d.correctionNote
+        correctionChanges = { declared: d.correction.declared, final: d.correction.final, changes: d.correction.changes }
+      }
+    } catch { /* 忽略异常历史审计 */ }
+  }
+  return { ...row, overdue: isOverdue(row, todayLocal()), correction_note: correctionNote, correction_changes: correctionChanges }
 }
 
 // 可创建任务的凭证：未归档、无未关闭任务、在数据范围内（供新建弹窗使用）
@@ -351,63 +369,91 @@ export function startTask(user, id) {
   return getTask(user, id)
 }
 
-export function submitTask(user, id) {
+function writeTaskDeclaration(db, id, values, toVerify = false) {
+  const statusSql = toVerify ? ", status = 'PENDING_VERIFY'" : ''
+  db.prepare(`UPDATE renewal_tasks SET new_expiry_date = ?, new_is_long_term = ?, new_review_date = ?,
+    cost_actual_cents = ?, cost_currency = ?, completion_notes = ?, updated_at = ?${statusSql} WHERE id = ?`)
+    .run(values.newIsLongTerm ? null : values.newExpiryDate, values.newIsLongTerm ? 1 : 0, values.newReviewDate,
+      values.costActualCents, values.costCurrency || 'CNY', values.completionNotes, nowISO(), id)
+}
+
+// 进行中（IN_PROGRESS）暂存/更新申报结果：不改变状态与权限边界，允许部分字段草稿保存。
+export function saveDeclaration(user, id, body = {}) {
+  const db = getDb()
+  const task = getTaskRow(user, id)
+  assertStatus(task, 'IN_PROGRESS', '填写申报结果')
+  assertHandleScope(user, task)
+  const { values, costInvalid } = mergeDeclaration(valuesFromTask(task), body, task.trigger_type)
+  const errors = validateDeclaration(values, task.trigger_type, { partial: true, today: todayLocal(), costInvalid })
+  if (errors.length) throw Err.validation(errors[0].message, errors)
+  writeTaskDeclaration(db, id, values)
+  audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.DECLARE, targetType: 'TASK', targetId: id,
+    detail: { credentialId: task.credential_id, declared: auditSnapshot(values, task.trigger_type) } })
+  return getTask(user, id)
+}
+
+// 提交待验证：证据 ≥1 + 申报结果完整性校验，写入现有申报字段并进入 PENDING_VERIFY。
+export function submitTask(user, id, body = {}) {
   const db = getDb()
   const task = getTaskRow(user, id)
   assertStatus(task, 'IN_PROGRESS', '提交待验证')
   assertHandleScope(user, task)
   const count = db.prepare('SELECT COUNT(*) AS n FROM renewal_task_files WHERE task_id = ? AND deleted_at IS NULL').get(id).n
   if (!count) throw Err.conflict('请先上传至少 1 个证据附件')
-  db.prepare("UPDATE renewal_tasks SET status = 'PENDING_VERIFY', updated_at = ? WHERE id = ?").run(nowISO(), id)
-  audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.SUBMIT, targetType: 'TASK', targetId: id, detail: { evidence: count } })
-  const verifiers = [...new Set([...usersByRole('CERT_ADMIN'), ...usersByRole('DEPT_MANAGER')])]
-  notifyTask(verifiers, {
+  const { values, costInvalid } = mergeDeclaration(valuesFromTask(task), body, task.trigger_type)
+  const errors = validateDeclaration(values, task.trigger_type, { partial: false, today: todayLocal(), costInvalid })
+  if (errors.length) throw Err.validation(errors[0].message, errors)
+  writeTaskDeclaration(db, id, values, true)
+  audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.SUBMIT, targetType: 'TASK', targetId: id,
+    detail: { credentialId: task.credential_id, evidence: count, declared: auditSnapshot(values, task.trigger_type) } })
+  const recipients = [task.created_by, ...usersByRole('CERT_ADMIN'), ...usersByRole('DEPT_MANAGER')]
+  notifyTask(recipients, {
     title: `【待验证】${task.credential_name} 续期任务待验证`,
-    body: `任务编号：${id}\n经办人：${task.assignee_user_id}\n已上传 ${count} 个证据附件\n请核验新证并回写到期日。`,
+    body: `任务编号：${id}\n关联凭证：${task.credential_name}\n经办人：${task.assignee_name || task.assignee_user_id}\n已上传 ${count} 个证据附件\n申报结果摘要：${summaryText(values, task.trigger_type)}\n请核验后确认完成或退回。\n跳转链接：/#/renewals?taskId=${id}`,
     credentialId: task.credential_id, taskId: id
   })
   return getTask(user, id)
 }
 
-export function completeTask(user, id, body) {
+export function completeTask(user, id, body = {}) {
   const db = getDb()
   const today = todayLocal()
   const task = getTaskRow(user, id)
   assertStatus(task, 'PENDING_VERIFY', '验证完成')
   const isReview = task.trigger_type === 'REVIEW'
-  const newIsLongTerm = body.newIsLongTerm === true || body.newIsLongTerm === 1 || body.newIsLongTerm === '1' || body.newIsLongTerm === '是'
-  const newExpiryDate = body.newExpiryDate ?? body.new_expiry_date ?? null
-  const newReviewDate = body.newReviewDate ?? body.new_review_date ?? null
-  const completionNotes = String(body.completionNotes ?? body.completion_notes ?? '').trim()
-  if (completionNotes.length > 2000) throw Err.validation('完成说明不能超过 2000 字符')
+  const declared = valuesFromTask(task)
+  const { values: final, costInvalid } = mergeDeclaration(declared, body, task.trigger_type)
+  const errors = validateDeclaration(final, task.trigger_type, { partial: false, today, costInvalid })
+  if (errors.length) throw Err.validation(errors[0].message, errors)
 
-  if (isReview) {
-    if (!isValidDate(newReviewDate)) throw Err.validation('请填写下次复核日期（YYYY-MM-DD）')
-    if (newReviewDate <= today) throw Err.validation('下次复核日期必须晚于今天')
-  } else if (newIsLongTerm) {
-    if (newExpiryDate) throw Err.validation('勾选长期有效时，新到期日必须为空')
-  } else {
-    if (!isValidDate(newExpiryDate)) throw Err.validation('请填写新到期日（YYYY-MM-DD）')
-    if (newExpiryDate <= today) throw Err.validation('新到期日必须晚于今天')
+  const changes = diffDeclared(declared, final, task.trigger_type)
+  const modified = changes.length > 0
+  const correctionNote = String(body.correctionNote ?? body.correction_note ?? '').trim()
+  if (modified) {
+    if (!correctionNote) {
+      throw Err.validation('修改了申报字段，请填写修正说明', [{ path: 'correctionNote', message: '修改了申报字段，请填写修正说明' }])
+    }
+    if (correctionNote.length > 500) {
+      throw Err.validation('修正说明不能超过 500 字符', [{ path: 'correctionNote', message: '修正说明不能超过 500 字符' }])
+    }
   }
-  let costCents = null
-  if (body.costActual !== undefined && body.costActual !== null && body.costActual !== '') {
-    const n = Number(body.costActual)
-    if (!Number.isFinite(n) || n < 0) throw Err.validation('实际费用须为不小于 0 的金额')
-    costCents = Math.round(n * 100)
-  }
+
+  const newIsLongTerm = final.newIsLongTerm
+  const newExpiryDate = newIsLongTerm ? null : final.newExpiryDate
+  const newReviewDate = final.newReviewDate
+  const completionNotes = final.completionNotes
+  const costCents = final.costActualCents
 
   const cred = db.prepare('SELECT * FROM credentials WHERE id = ?').get(task.credential_id)
   const now = nowISO()
   const run = db.transaction(() => {
-    // 1) 回写凭证 + 变更历史（来源：续期回写）
+    // 1) 按最终值回写凭证 + 变更历史（来源：续期回写）
     if (isReview) {
       logChange(cred.id, 'review_date', cred.review_date, newReviewDate, user.id)
       db.prepare('UPDATE credentials SET review_date = ?, updated_by = ?, updated_at = ? WHERE id = ?')
         .run(newReviewDate, user.id, now, cred.id)
     } else {
       logChange(cred.id, 'expiry_date', cred.is_long_term ? '长期有效' : cred.expiry_date, newIsLongTerm ? '长期有效' : newExpiryDate, user.id)
-      // 只有值变化才记录，避免“长期有效 否 → 否”的无变化记录
       if (!!cred.is_long_term !== !!newIsLongTerm) {
         logChange(cred.id, 'is_long_term', cred.is_long_term ? '是' : '否', newIsLongTerm ? '是' : '否', user.id)
       }
@@ -417,22 +463,39 @@ export function completeTask(user, id, body) {
         logChange(cred.id, 'renewal_date', cred.renewal_date, today, user.id)
         db.prepare('UPDATE credentials SET renewal_date = ? WHERE id = ?').run(today, cred.id)
       }
+      // 下次复核日期通用化：填了才回写 review_date 并留痕；不填保留凭证原有复核日期
+      if (newReviewDate) {
+        logChange(cred.id, 'review_date', cred.review_date || '', newReviewDate, user.id)
+        db.prepare('UPDATE credentials SET review_date = ? WHERE id = ?').run(newReviewDate, cred.id)
+      }
     }
-    // 2) 关闭任务
+    // 2) 验证人修正差异写入变更历史（change_source 复用续期回写）
+    if (modified) {
+      for (const c of changes) {
+        logChange(cred.id, `核验修正-${c.label}`, c.oldValue, c.newValue, user.id)
+      }
+      const beforeSummary = changes.map((c) => `${c.label}=${c.oldValue}`).join('；')
+      logChange(cred.id, '核验修正说明', beforeSummary, correctionNote, user.id)
+    }
+    // 3) 关闭任务
     db.prepare(`UPDATE renewal_tasks SET status = 'COMPLETED', new_expiry_date = ?, new_is_long_term = ?,
-      new_review_date = ?, completion_notes = ?, cost_actual_cents = ?, verified_by = ?, verified_at = ?, updated_at = ? WHERE id = ?`)
-      .run(newIsLongTerm ? null : newExpiryDate, newIsLongTerm ? 1 : 0, newReviewDate, completionNotes, costCents, user.id, now, now, id)
+      new_review_date = ?, completion_notes = ?, cost_actual_cents = ?, cost_currency = ?, verified_by = ?, verified_at = ?, updated_at = ? WHERE id = ?`)
+      .run(newExpiryDate, newIsLongTerm ? 1 : 0, newReviewDate, completionNotes, costCents, final.costCurrency || 'CNY', user.id, now, now, id)
   })
   run()
 
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.COMPLETE, targetType: 'TASK', targetId: id,
-    detail: { credentialId: cred.id, newExpiryDate, newIsLongTerm, newReviewDate } })
-  const summary = isReview
-    ? `下次复核日期：${newReviewDate}`
-    : (newIsLongTerm ? '新到期日：长期有效' : `新到期日：${newExpiryDate}`)
-  notifyTask([cred.owner_user_id, cred.custodian_user_id, task.assignee_user_id], {
+    detail: {
+      credentialId: cred.id, newExpiryDate, newIsLongTerm, newReviewDate,
+      ...(modified ? {
+        correctionNote,
+        correction: { declared: auditSnapshot(declared, task.trigger_type), final: auditSnapshot(final, task.trigger_type),
+          changes: changes.map((c) => ({ field: c.label, from: c.oldValue, to: c.newValue })) }
+      } : {})
+    } })
+  notifyTask([task.created_by, cred.owner_user_id, cred.custodian_user_id, task.assignee_user_id], {
     title: `【续期已完成】${cred.name}`,
-    body: `任务编号：${id}\n关联凭证：${cred.name}\n${summary}\n验证人：${user.name || user.login_account}${completionNotes ? `\n完成说明：${completionNotes}` : ''}`,
+    body: `任务编号：${id}\n关联凭证：${cred.name}\n最终结果摘要：${summaryText(final, task.trigger_type)}\n验证人：${user.name || user.login_account}${modified ? `\n修正说明：${correctionNote}` : ''}\n跳转链接：/#/renewals?taskId=${id}`,
     credentialId: cred.id, taskId: id
   })
   return getTask(user, id)
@@ -447,7 +510,7 @@ export function rejectTask(user, id, reason) {
   if (text.length > 500) throw Err.validation('退回原因不能超过 500 字符')
   db.prepare("UPDATE renewal_tasks SET status = 'IN_PROGRESS', reject_reason = ?, updated_at = ? WHERE id = ?").run(text, nowISO(), id)
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.REJECT, targetType: 'TASK', targetId: id, detail: { reason: text } })
-  notifyTask([task.assignee_user_id], {
+  notifyTask([task.assignee_user_id, task.created_by], {
     title: `【任务退回】${task.credential_name} 续期任务被退回`,
     body: `任务编号：${id}\n退回原因：${text}\n请补充材料后重新提交。`,
     credentialId: task.credential_id, taskId: id
@@ -464,7 +527,7 @@ export function cancelTask(user, id, reason) {
   if (text.length > 500) throw Err.validation('取消原因不能超过 500 字符')
   db.prepare("UPDATE renewal_tasks SET status = 'CANCELLED', cancel_reason = ?, updated_at = ? WHERE id = ?").run(text, nowISO(), id)
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.CANCEL, targetType: 'TASK', targetId: id, detail: { reason: text } })
-  notifyTask([task.assignee_user_id], {
+  notifyTask([task.assignee_user_id, task.created_by], {
     title: `【任务取消】${task.credential_name} 续期任务已取消`,
     body: `任务编号：${id}\n取消原因：${text}`,
     credentialId: task.credential_id, taskId: id
@@ -485,7 +548,7 @@ export function reassignTask(user, id, assigneeUserId) {
   db.prepare('UPDATE renewal_tasks SET assignee_user_id = ?, updated_at = ? WHERE id = ?').run(uid, nowISO(), id)
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: AUDIT_ACTIONS.REASSIGN, targetType: 'TASK', targetId: id,
     detail: { from: task.assignee_user_id, to: uid, fromName: old?.name, toName: target.name } })
-  notifyTask([uid], {
+  notifyTask([uid, task.assignee_user_id, task.created_by], {
     title: `【续期任务】${task.credential_name} 已改派给您`,
     body: `任务编号：${id}\n期望完成日期：${task.due_date}\n请接单后开始办理。`,
     credentialId: task.credential_id, taskId: id

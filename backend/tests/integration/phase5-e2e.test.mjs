@@ -17,7 +17,7 @@ const browser = await chromium.launch({ executablePath: CHROME, headless: true, 
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, acceptDownloads: true })
 const errors = []
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message))
-page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) errors.push('CONSOLE: ' + m.text().slice(0, 160)) })
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401') && !m.text().includes('422')) errors.push('CONSOLE: ' + m.text().slice(0, 160)) })
 let pass = 0, fail = 0
 const ck = (n, c, d = '') => { if (c) { pass++; console.log('ok  ', n, d ? '→ ' + d : '') } else { fail++; console.log('FAIL', n, d ? '→ ' + d : '') } }
 const txt = async (s) => (await page.locator(s).first().textContent().catch(() => '')) || ''
@@ -91,30 +91,72 @@ try {
   const files = await api(`/renewals/${taskId}/files`)
   ck('证据上传成功（经真实接口）', (files.data || []).length >= 1, `files=${files.data?.length}`)
 
-  // ---------- 接单 / 提交 / 验证（UI 按钮） ----------
+  // ---------- 接单 / 申报 / 提交待验证 / 核验确认（UI） ----------
   await drawer.getByRole('button', { name: '接单' }).click(); await page.waitForTimeout(700)
-  await drawer.getByRole('button', { name: '提交待验证' }).click(); await page.waitForTimeout(700)
+  ck('IN_PROGRESS 显示申报结果表单', (await drawer.locator('.cm-decl-form').count()) === 1)
+  // 空申报直接提交：前端校验拦截，状态仍为进行中
+  await drawer.getByRole('button', { name: '提交待验证' }).click(); await page.waitForTimeout(400)
   let st = await api(`/renewals/${taskId}`)
+  ck('缺新到期日前端拦截且仍为进行中', st.data?.status === 'IN_PROGRESS' && (await drawer.textContent()).includes('请填写新到期日'))
+
+  const declExpiry = drawer.locator('.cm-decl-form input[placeholder*="新到期日"]').first()
+  await declExpiry.fill('2028-05-31')
+  await declExpiry.blur()
+  const declReview = drawer.locator('input[placeholder*="建议为新到期日提前 30 天"]').first()
+  await declReview.fill('2028-05-01')
+  await declReview.blur()
+  await page.locator('.el-drawer__header').first().click({ force: true }).catch(() => {})
+  await page.waitForTimeout(200)
+  await drawer.locator('.cm-decl-form .el-input-number input').first().fill('120')
+  await drawer.locator('.cm-decl-form .el-input-number input').first().blur()
+  await drawer.locator('.cm-decl-form textarea').first().fill('经办人首次申报')
+
+  await drawer.getByRole('button', { name: '暂存申报' }).click(); await page.waitForTimeout(700)
+  st = await api(`/renewals/${taskId}`)
+  ck('暂存申报不改变状态且保存草稿', st.data?.status === 'IN_PROGRESS' && st.data?.new_expiry_date === '2028-05-31', `${st.data?.status} ${st.data?.new_expiry_date}`)
+
+  await drawer.getByRole('button', { name: '提交待验证' }).click(); await page.waitForTimeout(800)
+  st = await api(`/renewals/${taskId}`)
   ck('提交后状态=待验证', st.data?.status === 'PENDING_VERIFY', st.data?.status)
-  await drawer.getByRole('button', { name: '验证完成' }).click(); await page.waitForTimeout(500)
+  const ptext = await drawer.textContent()
+  ck('PENDING_VERIFY 只读展示申报值', (await drawer.locator('.cm-decl-form').count()) === 0
+    && ptext.includes('2028-05-31') && ptext.includes('2028-05-01') && ptext.includes('120.00 CNY') && ptext.includes('经办人首次申报'))
+
+  // 抽屉在 1366 / 1920 视口无横向溢出
+  for (const vw of [1366, 1920]) {
+    await page.setViewportSize({ width: vw, height: 900 }); await page.waitForTimeout(200)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    ck(`抽屉在 ${vw} 视口无横向溢出`, !overflow)
+  }
+  await page.setViewportSize({ width: 1600, height: 900 })
+
+  await drawer.getByRole('button', { name: '验证完成' }).click(); await page.waitForTimeout(600)
   const vdlg = page.locator('.el-dialog:visible').last()
-  // 选择新到期日：用日期输入框直接填
   const dateInput = vdlg.locator('input[placeholder*="新到期日"]').first()
-  if (await dateInput.count()) await dateInput.fill('2028-06-30')
-  else await vdlg.locator('input[type=text]').first().fill('2028-06-30')
-  // 日期选择器弹层可能遮挡"确认完成"按钮：点击标题让输入框失焦、关闭弹层，再正常点击触发校验
+  ck('验证完成弹窗预填申报值', (await dateInput.inputValue()) === '2028-05-31'
+    && (await vdlg.locator('input[placeholder*="建议为新到期日提前 30 天"]').inputValue()) === '2028-05-01'
+    && !(await vdlg.textContent()).includes('修正说明'))
+
+  await dateInput.fill('2028-06-30')
   await dateInput.blur().catch(() => {})
   await vdlg.locator('.el-dialog__title').click().catch(() => {})
   await page.waitForTimeout(300)
+  ck('修改申报值后显示修正说明必填项', (await vdlg.locator('textarea').count()) >= 2 && (await vdlg.textContent()).includes('请填写修正说明后确认完成'))
+  await vdlg.getByRole('button', { name: '确认完成' }).click(); await page.waitForTimeout(400)
+  st = await api(`/renewals/${taskId}`)
+  ck('未填修正说明确认被拦截', st.data?.status === 'PENDING_VERIFY' && (await vdlg.textContent()).includes('修改了申报字段，请填写修正说明'))
+
+  await vdlg.locator('textarea').last().fill('核验新证原件确认到期日为 2028-06-30')
   await vdlg.getByRole('button', { name: '确认完成' }).click(); await page.waitForTimeout(1000)
   st = await api(`/renewals/${taskId}`)
-  ck('验证完成状态=已完成', st.data?.status === 'COMPLETED', st.data?.status)
+  ck('验证完成状态=已完成并记录修正说明', st.data?.status === 'COMPLETED' && st.data?.correction_note === '核验新证原件确认到期日为 2028-06-30')
 
   // ---------- 回写与变更历史 ----------
   const cd = await api(`/credentials/${cred.data.id}`)
   ck('凭证到期日已回写', cd.data?.expiry_date === '2028-06-30', cd.data?.expiry_date)
+  ck('MANUAL 任务填了下次复核日期已回写 review_date', cd.data?.review_date === '2028-05-01', cd.data?.review_date)
   const logs = await api(`/credentials/${cred.data.id}/change-logs`)
-  ck('变更历史含续期回写', JSON.stringify(logs.data || []).includes('RENEWAL'), `logs=${logs.data?.length}`)
+  ck('变更历史含续期回写与核验修正', JSON.stringify(logs.data || []).includes('RENEWAL') && JSON.stringify(logs.data || []).includes('核验修正'))
 
   // ---------- 通知 ----------
   const notif = await api('/notifications?type=RENEWAL')

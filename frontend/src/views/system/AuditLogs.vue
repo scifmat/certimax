@@ -104,7 +104,9 @@ const DETAIL_LABELS = {
   count: '数量', operation: '操作', dataScope: '数据范围', permissions: '权限', filter: '筛选条件',
   from: '变更前', to: '变更后', before: '变更前', after: '变更后', key: '配置项', value: '值',
   isSuperAdmin: '超级管理员', newExpiryDate: '新到期日', newIsLongTerm: '新长期有效',
-  newReviewDate: '新复核日期', silenceUntil: '静默截止', secretType: '敏感信息类型', patch: '修改内容', detail: '详情'
+  newReviewDate: '新复核日期', silenceUntil: '静默截止', secretType: '敏感信息类型', patch: '修改内容', detail: '详情',
+  cost: '实际费用', completionNotes: '完成说明', correctionNote: '修正说明', correction: '核验修正',
+  declared: '原申报值', final: '修正后值', changes: '差异明细', field: '字段', evidence: '证据数'
 }
 const VALUE_ENUMS = { secretType: SECRET_TYPES, triggerType: { MANUAL: '手动', ALERT: '预警触发', REVIEW: '复核' } }
 

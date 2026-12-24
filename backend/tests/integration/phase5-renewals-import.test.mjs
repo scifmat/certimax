@@ -98,11 +98,14 @@ async function run() {
   const nowIso = new Date().toISOString()
   db.prepare(`INSERT INTO renewal_task_files (task_id,file_name,stored_name,file_path,file_type,file_size,sha256,uploaded_by,created_at)
     VALUES (?, 'evidence.pdf','e.pdf','tasks/e.pdf','pdf',100,'x',?,?)`).run(taskId, me.id, nowIso)
-  let submitted = await admin.req(`/api/renewals/${taskId}/submit`, { method: 'POST' })
-  ck('进行中→待验证', submitted.status === 200 && submitted.json.data.status === 'PENDING_VERIFY')
-  // 完成缺日期
-  let badComplete = await admin.req(`/api/renewals/${taskId}/complete`, { method: 'POST', body: {} })
-  ck('完成缺新到期日被拒(422)', badComplete.status === 422, `status=${badComplete.status}`)
+  // 新流程：提交待验证须一并提交申报结果（未填新到期日先拒一次，再带申报值提交）
+  const noDecl = await admin.req(`/api/renewals/${taskId}/submit`, { method: 'POST' })
+  ck('提交缺申报新到期日被拒(422)', noDecl.status === 422, `status=${noDecl.status}`)
+  let submitted = await admin.req(`/api/renewals/${taskId}/submit`, { method: 'POST', body: { newExpiryDate: addDays(today(), 365), completionNotes: '完成续期' } })
+  ck('进行中→待验证', submitted.status === 200 && submitted.json.data.status === 'PENDING_VERIFY' && submitted.json.data.new_expiry_date === addDays(today(), 365))
+  // 完成最终值日期早于今天仍被拒
+  let badComplete = await admin.req(`/api/renewals/${taskId}/complete`, { method: 'POST', body: { newExpiryDate: addDays(today(), -1), correctionNote: '尝试非法日期' } })
+  ck('完成非法新到期日被拒(422)', badComplete.status === 422, `status=${badComplete.status}`)
 
   // ---------- 自动静默：未关闭未逾期任务暂停到期预警 ----------
   const near = await makeCred('阶段5临近凭证', 'QUALIFICATION', 'BIZ_QUALIFICATION', addDays(today(), 5))
@@ -124,7 +127,7 @@ async function run() {
 
   // ---------- 2. 完成联动 ----------
   const newExpiry = addDays(today(), 365)
-  let completed = await admin.req(`/api/renewals/${taskId}/complete`, { method: 'POST', body: { newExpiryDate: newExpiry, completionNotes: '完成续期' } })
+  let completed = await admin.req(`/api/renewals/${taskId}/complete`, { method: 'POST', body: {} })
   ck('待验证→已完成', completed.status === 200 && completed.json.data.status === 'COMPLETED')
   const cA = db.prepare('SELECT expiry_date, is_long_term FROM credentials WHERE id = ?').get(credA.id)
   ck('回写凭证到期日', cA.expiry_date === newExpiry, cA.expiry_date)
@@ -145,8 +148,8 @@ async function run() {
   await admin.req(`/api/renewals/${caTask.json.data.id}/start`, { method: 'POST' })
   db.prepare(`INSERT INTO renewal_task_files (task_id,file_name,stored_name,file_path,file_type,file_size,sha256,uploaded_by,created_at)
     VALUES (?, 'e.pdf','e.pdf','tasks/e.pdf','pdf',100,'x',?,?)`).run(caTask.json.data.id, me.id, nowIso)
-  await admin.req(`/api/renewals/${caTask.json.data.id}/submit`, { method: 'POST' })
-  await admin.req(`/api/renewals/${caTask.json.data.id}/complete`, { method: 'POST', body: { newExpiryDate: addDays(today(), 300) } })
+  await admin.req(`/api/renewals/${caTask.json.data.id}/submit`, { method: 'POST', body: { newExpiryDate: addDays(today(), 300) } })
+  await admin.req(`/api/renewals/${caTask.json.data.id}/complete`, { method: 'POST', body: {} })
   const ca = db.prepare('SELECT renewal_date FROM credentials WHERE id = ?').get(credB.id)
   ck('CA 同步 renewal_date', ca.renewal_date === today(), ca.renewal_date)
 

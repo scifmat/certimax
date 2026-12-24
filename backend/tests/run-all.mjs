@@ -233,6 +233,7 @@ async function main() {
   if (phases.includes('5')) {
     await runScenario({ name: 'phase5-renewals-import', testFile: 'tests/integration/phase5-renewals-import.test.mjs' })
     await runScenario({ name: 'phase5-regression', testFile: 'tests/integration/phase5-regression.test.mjs' })
+    await runScenario({ name: 'phase5-renewal-declare', testFile: 'tests/integration/renewal-declare.test.mjs' })
     await runBuild()
     await runScenario({ name: 'phase5-e2e', testFile: 'tests/integration/phase5-e2e.test.mjs', needsFrontend: true, adminPwd: 'Phase5@Pass2026!' })
   }
@@ -274,6 +275,7 @@ async function main() {
     await runScenario({ name: 'ci-alerts', testFile: 'tests/integration/alerts-dashboard.test.mjs' })
     await runScenario({ name: 'ci-renewals-import', testFile: 'tests/integration/phase5-renewals-import.test.mjs' })
     await runScenario({ name: 'ci-phase5-regression', testFile: 'tests/integration/phase5-regression.test.mjs' })
+    await runScenario({ name: 'ci-renewal-declare', testFile: 'tests/integration/renewal-declare.test.mjs' })
     await runScenario({ name: 'ci-phase6', testFile: 'tests/integration/phase6.test.mjs' })
     await runScenario({ name: 'ci-qa-p0', testFile: 'tests/integration/qa-p0.test.mjs' })
     await runScenario({ name: 'ci-qa-p1', testFile: 'tests/integration/qa-p1.test.mjs' })

@@ -25,10 +25,58 @@
         <div class="cm-k">开始日期</div><div class="cm-v">{{ task.startedAt || '—' }}</div>
         <div class="cm-k">期望完成日期</div>
         <div class="cm-v"><span :class="{ 'cm-danger-text': task.overdue }">{{ task.dueDate || '—' }}</span></div>
-        <div class="cm-k">实际费用</div><div class="cm-v">{{ costText }}</div>
-        <div class="cm-k">新到期日</div><div class="cm-v">{{ newExpiryText }}</div>
-        <div class="cm-k">下次复核日期</div><div class="cm-v">{{ task.newReviewDate || '—' }}</div>
-        <div class="cm-k">完成说明</div><div class="cm-v">{{ task.completionNotes || '—' }}</div>
+      </div>
+
+      <!-- 申报/回写结果：IN_PROGRESS 由经办人编辑；其余阶段只读展示申报与最终值 -->
+      <template v-if="showDeclForm">
+        <div class="cm-section-title cm-detail-section">续期结果申报</div>
+        <el-alert type="info" show-icon :closable="false" class="cm-dialog-alert"
+          title="请填写本次办理结果并上传至少 1 个证据附件，再提交待验证；退回后保留申报内容可继续修改。" />
+        <el-form ref="declFormRef" :model="declForm" :rules="declRules" label-width="112px" class="cm-decl-form" @submit.prevent>
+          <template v-if="!isReview">
+            <el-form-item label="长期有效">
+              <el-checkbox v-model="declForm.newIsLongTerm" @change="onDeclLtChange">该凭证续期后长期有效</el-checkbox>
+            </el-form-item>
+            <el-form-item label="新到期日" prop="newExpiryDate" :error="declErrors.newExpiryDate">
+              <el-date-picker v-model="declForm.newExpiryDate" type="date" value-format="YYYY-MM-DD"
+                placeholder="请选择新到期日" :disabled="declForm.newIsLongTerm" :disabled-date="disableFutureInvalid"
+                style="width:100%" @change="revalidateReviewDate" />
+            </el-form-item>
+          </template>
+          <el-form-item label="下次复核日期" prop="newReviewDate" :required="isReview" :error="declErrors.newReviewDate">
+            <el-date-picker v-model="declForm.newReviewDate" type="date" value-format="YYYY-MM-DD"
+              :placeholder="REVIEW_PLACEHOLDER" :disabled-date="disableFutureInvalid" style="width:100%" />
+            <div class="cm-muted cm-small cm-field-hint">须晚于今天；非长期有效时不晚于新到期日。填了回写凭证复核日期，不填保留原值。</div>
+          </el-form-item>
+          <el-form-item label="实际费用" prop="costActual" :error="declErrors.costActual">
+            <div class="cm-cost-row">
+              <el-input-number v-model="declForm.costActual" :min="0" :precision="2" :step="100" controls-position="right" style="width:180px" />
+              <el-select v-model="declForm.costCurrency" style="width:100px" aria-label="费用币种">
+                <el-option v-for="c in CURRENCIES" :key="c" :label="c" :value="c" />
+              </el-select>
+            </div>
+          </el-form-item>
+          <el-form-item label="完成说明" prop="completionNotes" :error="declErrors.completionNotes">
+            <el-input v-model="declForm.completionNotes" type="textarea" :rows="3" maxlength="2000" show-word-limit placeholder="填写办理过程、续期结果说明（可选）" />
+          </el-form-item>
+        </el-form>
+      </template>
+      <template v-else>
+        <div class="cm-section-title cm-detail-section">申报 / 回写结果</div>
+        <el-alert v-if="task.status === 'PENDING_VERIFY'" type="info" show-icon :closable="false" class="cm-dialog-alert"
+          title="以下为经办人申报的办理结果（只读）；验证人可在「验证完成」中核对确认或修改。" />
+        <div class="cm-kv">
+          <div class="cm-k">新到期日</div><div class="cm-v">{{ expiryDisplayText }}</div>
+          <div class="cm-k">实际费用</div><div class="cm-v">{{ costText }}</div>
+          <div class="cm-k">下次复核日期</div><div class="cm-v">{{ task.newReviewDate || '—' }}</div>
+          <div class="cm-k">完成说明</div><div class="cm-v">{{ task.completionNotes || '—' }}</div>
+          <template v-if="task.correctionNote">
+            <div class="cm-k">修正说明</div><div class="cm-v">{{ task.correctionNote }}</div>
+          </template>
+        </div>
+      </template>
+
+      <div class="cm-kv cm-task-meta">
         <div class="cm-k">退回原因</div><div class="cm-v">{{ task.rejectReason || '—' }}</div>
         <div class="cm-k">取消原因</div><div class="cm-v">{{ task.cancelReason || '—' }}</div>
         <div class="cm-k">验证人</div><div class="cm-v">{{ task.verifiedByName || '—' }}</div>
@@ -36,20 +84,22 @@
         <div class="cm-k">创建时间</div><div class="cm-v">{{ formatDateTime(task.createdAt) }}</div>
         <div class="cm-k">更新时间</div><div class="cm-v">{{ formatDateTime(task.updatedAt) }}</div>
       </div>
+
       <div class="cm-section-title cm-detail-section">证据附件</div>
       <div class="cm-muted cm-small cm-detail-hint">证据附件挂接在任务上，不进入凭证附件列表。{{ isOpen ? '' : '任务已关闭，证据仅可预览与下载。' }}</div>
-      <FileManager owner-type="TASK" :owner-id="task.id" :readonly="!isOpen" @change="loadTask" />
+      <FileManager owner-type="TASK" :owner-id="task.id" :readonly="!isOpen" @change="onEvidenceChange" />
     </div>
     <div v-else class="cm-empty-tip">{{ loading ? '加载中…' : '任务不存在或不在您的数据范围内' }}</div>
     <template #footer>
       <div v-if="task" class="cm-drawer-foot">
         <div class="cm-drawer-hints">
           <div v-if="selfScopeHint" class="cm-muted cm-small">普通员工仅可经办指派给自己的任务</div>
-          <div v-if="needEvidenceHint" class="cm-muted cm-small">提交待验证前请先上传至少 1 个证据。</div>
+          <div v-if="needEvidenceHint" class="cm-muted cm-small">提交待验证前请填写申报结果并上传至少 1 个证据。</div>
         </div>
-        <div class="cm-toolbar-right">
+        <div class="cm-toolbar-right cm-foot-btns">
           <el-button v-if="showStart" type="primary" @click="onStart">接单</el-button>
-          <el-button v-if="showSubmit" type="primary" @click="onSubmit">提交待验证</el-button>
+          <el-button v-if="showSubmit" :loading="savingDecl" @click="onSaveDecl">暂存申报</el-button>
+          <el-button v-if="showSubmit" type="primary" :loading="submittingTask" @click="onSubmit">提交待验证</el-button>
           <el-button v-if="showComplete" type="primary" @click="openComplete">验证完成</el-button>
           <el-button v-if="showReject" type="warning" plain @click="openReject">退回</el-button>
           <el-button v-if="showReassign" @click="openReassign">改派</el-button>
@@ -60,34 +110,52 @@
     </template>
   </el-drawer>
 
-  <el-dialog v-model="completeVisible" title="验证完成" width="520px" destroy-on-close>
+  <el-dialog v-model="completeVisible" title="验证完成" width="560px" destroy-on-close append-to-body>
     <el-alert type="info" show-icon :closable="false" class="cm-dialog-alert" :title="completeTip" />
-    <el-form ref="completeFormRef" :model="completeForm" :rules="completeRules" label-width="120px">
+    <el-alert v-if="completeModified" type="warning" show-icon :closable="false" class="cm-dialog-alert"
+      :title="`已修改申报项：${modifiedLabels.join('、')}，请填写修正说明后确认完成。`" />
+    <el-form ref="completeFormRef" :model="completeForm" :rules="completeRules" label-width="110px" class="cm-complete-form" @submit.prevent>
       <template v-if="isReview">
-        <el-form-item label="下次复核日期" prop="newReviewDate">
+        <el-form-item label="下次复核日期" prop="newReviewDate" required :error="completeErrors.newReviewDate">
           <el-date-picker v-model="completeForm.newReviewDate" type="date" value-format="YYYY-MM-DD"
-            :disabled-date="disableNotAfterToday" style="width:100%" />
+            :placeholder="REVIEW_PLACEHOLDER" :disabled-date="disableFutureInvalid" style="width:100%" />
         </el-form-item>
       </template>
       <template v-else>
-        <el-form-item label="长期有效"><el-checkbox v-model="completeForm.newIsLongTerm" @change="onLongTermChange">该凭证续期后长期有效</el-checkbox></el-form-item>
-        <el-form-item label="新到期日" prop="newExpiryDate">
+        <el-form-item label="长期有效">
+          <el-checkbox v-model="completeForm.newIsLongTerm" @change="onLongTermChange">该凭证续期后长期有效</el-checkbox>
+        </el-form-item>
+        <el-form-item label="新到期日" prop="newExpiryDate" :error="completeErrors.newExpiryDate">
           <el-date-picker v-model="completeForm.newExpiryDate" type="date" value-format="YYYY-MM-DD"
-            :disabled="completeForm.newIsLongTerm" :disabled-date="disableNotAfterToday" style="width:100%" />
+            placeholder="请选择新到期日（或勾选长期有效）" :disabled="completeForm.newIsLongTerm" :disabled-date="disableFutureInvalid"
+            style="width:100%" @change="revalidateCompleteReviewDate" />
+        </el-form-item>
+        <el-form-item label="下次复核日期" prop="newReviewDate" :error="completeErrors.newReviewDate">
+          <el-date-picker v-model="completeForm.newReviewDate" type="date" value-format="YYYY-MM-DD"
+            :placeholder="REVIEW_PLACEHOLDER" :disabled-date="disableFutureInvalid" style="width:100%" />
         </el-form-item>
       </template>
-      <el-form-item label="实际费用">
-        <el-input-number v-model="completeForm.costActual" :min="0" :precision="2" :step="100" controls-position="right" style="width:200px" />
-        <span class="cm-muted cm-small" style="margin-left:8px">CNY，独立记录，不回写凭证</span>
+      <el-form-item label="实际费用" prop="costActual" :error="completeErrors.costActual">
+        <div class="cm-cost-row">
+          <el-input-number v-model="completeForm.costActual" :min="0" :precision="2" :step="100" controls-position="right" style="width:180px" />
+          <el-select v-model="completeForm.costCurrency" style="width:100px" aria-label="费用币种">
+            <el-option v-for="c in CURRENCIES" :key="c" :label="c" :value="c" />
+          </el-select>
+          <span class="cm-muted cm-small">独立记录，不回写凭证</span>
+        </div>
       </el-form-item>
-      <el-form-item label="完成说明">
+      <el-form-item label="完成说明" prop="completionNotes" :error="completeErrors.completionNotes">
         <el-input v-model="completeForm.completionNotes" type="textarea" :rows="3" maxlength="2000" show-word-limit />
       </el-form-item>
+      <el-form-item v-if="completeModified" label="修正说明" prop="correctionNote" required :error="completeErrors.correctionNote">
+        <el-input v-model="completeForm.correctionNote" type="textarea" :rows="3" maxlength="500" show-word-limit
+          placeholder="请说明修改了哪些申报结果及修正原因（必填）" />
+      </el-form-item>
     </el-form>
-    <template #footer><el-button @click="completeVisible = false">取消</el-button><el-button type="primary" @click="submitComplete">确认完成</el-button></template>
+    <template #footer><el-button @click="completeVisible = false">取消</el-button><el-button type="primary" :loading="completing" @click="submitComplete">确认完成</el-button></template>
   </el-dialog>
 
-  <el-dialog v-model="reasonVisible" :title="reasonTitle" width="480px" destroy-on-close>
+  <el-dialog v-model="reasonVisible" :title="reasonTitle" width="480px" destroy-on-close append-to-body>
     <el-form ref="reasonFormRef" :model="reasonForm" :rules="reasonRules" label-width="90px">
       <el-form-item :label="reasonLabel" prop="reason">
         <el-input v-model="reasonForm.reason" type="textarea" :rows="3" maxlength="500" show-word-limit />
@@ -96,7 +164,7 @@
     <template #footer><el-button @click="reasonVisible = false">取消</el-button><el-button type="primary" @click="submitReason">确认</el-button></template>
   </el-dialog>
 
-  <el-dialog v-model="reassignVisible" title="改派经办人" width="480px" destroy-on-close>
+  <el-dialog v-model="reassignVisible" title="改派经办人" width="480px" destroy-on-close append-to-body>
     <el-form ref="reassignFormRef" :model="reassignForm" :rules="reassignRules" label-width="110px">
       <el-form-item label="当前经办人"><span>{{ task?.assigneeName || '—' }}</span></el-form-item>
       <el-form-item label="新经办人" prop="assigneeUserId">
@@ -129,6 +197,8 @@ const task = ref(null)
 const loading = ref(false)
 const users = ref([])
 const evidenceCount = ref(0)
+const CURRENCIES = ['CNY', 'USD', 'EUR', 'HKD', 'JPY']
+const REVIEW_PLACEHOLDER = '建议为新到期日提前 30 天，或沿用原复核日期'
 
 function mapTask(t) {
   // 逾期天数按今天（Asia/Shanghai）动态计算，未逾期为 0
@@ -139,27 +209,38 @@ function mapTask(t) {
     assigneeName: t.assignee_name, createdBy: t.created_by, createdByName: t.created_by_name,
     verifiedBy: t.verified_by, verifiedByName: t.verified_by_name,
     startedAt: t.started_at, dueDate: t.due_date, costActualCents: t.cost_actual_cents,
-    costCurrency: t.cost_currency, newExpiryDate: t.new_expiry_date, newIsLongTerm: !!t.new_is_long_term,
+    costCurrency: t.cost_currency || 'CNY', newExpiryDate: t.new_expiry_date, newIsLongTerm: !!t.new_is_long_term,
     newReviewDate: t.new_review_date, completionNotes: t.completion_notes,
     rejectReason: t.reject_reason, cancelReason: t.cancel_reason,
+    correctionNote: t.correction_note || '', correctionChanges: t.correction_changes || null,
     verifiedAt: t.verified_at, createdAt: t.created_at, updatedAt: t.updated_at,
     overdue: !!t.overdue, overdueDays: days
   }
 }
 
-async function loadTask() {
+function formFromTask(t) {
+  return {
+    newExpiryDate: t?.newExpiryDate || '',
+    newIsLongTerm: !!t?.newIsLongTerm,
+    newReviewDate: t?.newReviewDate || '',
+    costActual: t?.costActualCents === null || t?.costActualCents === undefined ? null : Number((t.costActualCents / 100).toFixed(2)),
+    costCurrency: t?.costCurrency || 'CNY',
+    completionNotes: t?.completionNotes || ''
+  }
+}
+
+async function loadTask({ preserveForm = false } = {}) {
   if (!props.taskId) { task.value = null; return }
   loading.value = true
   try {
     const [t, files] = await Promise.all([renewalsApi.get(props.taskId), renewalsApi.files(props.taskId)])
     task.value = mapTask(t)
     evidenceCount.value = (files || []).length
+    if (!preserveForm) syncDeclForm()
   } catch { task.value = null } finally { loading.value = false }
 }
 async function loadUsers() {
-  try {
-    users.value = (await refApi.users()) || []
-  } catch { users.value = [] }
+  try { users.value = (await refApi.users()) || [] } catch { users.value = [] }
 }
 watch(() => [props.visible, props.taskId], ([v]) => { if (v) { loadTask(); loadUsers() } }, { immediate: true })
 
@@ -171,6 +252,7 @@ const isSelfScope = computed(() => session.dataScope === 'SELF')
 const isMine = computed(() => !!task.value && task.value.assigneeUserId === session.user?.id)
 const canOperate = computed(() => !isSelfScope.value || isMine.value)
 const showStart = computed(() => task.value?.status === 'PENDING' && canHandle.value && canOperate.value)
+const showDeclForm = computed(() => task.value?.status === 'IN_PROGRESS' && canHandle.value && canOperate.value)
 const showSubmit = computed(() => task.value?.status === 'IN_PROGRESS' && canHandle.value && canOperate.value)
 const showReassign = computed(() => isOpen.value && canHandle.value && !isSelfScope.value)
 const showComplete = computed(() => task.value?.status === 'PENDING_VERIFY' && canVerify.value)
@@ -180,58 +262,224 @@ const selfScopeHint = computed(() => isOpen.value && isSelfScope.value && !isMin
 const needEvidenceHint = computed(() => task.value?.status === 'IN_PROGRESS' && evidenceCount.value === 0)
 const costText = computed(() => task.value?.costActualCents === null || task.value?.costActualCents === undefined ? '—'
   : `${(task.value.costActualCents / 100).toFixed(2)} ${task.value.costCurrency || 'CNY'}`)
-const newExpiryText = computed(() => task.value?.status !== 'COMPLETED' ? '—'
-  : task.value.newIsLongTerm ? '长期有效' : (task.value.newExpiryDate || '—'))
+// 放开 PENDING_VERIFY 只读展示：有申报值（含长期有效标记）即显示，不再仅限 COMPLETED
+const expiryDisplayText = computed(() => {
+  if (!task.value || isReview.value) return '—'
+  if (task.value.newIsLongTerm) return '长期有效'
+  return task.value.newExpiryDate || '—'
+})
 const assigneeCandidates = computed(() => users.value.filter((u) => u.status === 'ENABLED' && u.id !== task.value?.assigneeUserId)
   .map((u) => ({ id: u.id, label: formatUserName(u) })))
 
 function goCredential() { if (task.value) router.push(`/credentials/${task.value.credentialId}`) }
-async function act(fn, msg) {
-  try { await fn(); ElMessage.success(msg); await loadTask(); emitsChanged() }
-  catch (e) { ElMessage.error(e.message || '操作失败') }
+
+// ---------- 前后端一致的字段校验与错误定位 ----------
+function localDate(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
+function disableFutureInvalid(d) { return localDate(d) <= todayLocal() }
+
+function extractServerErrors(e) {
+  const map = {}
+  const d = e?.details
+  if (Array.isArray(d)) {
+    for (const it of d) {
+      const k = String(it?.path || '').replace(/^body\./, '')
+      if (k && !map[k]) map[k] = it.message
+    }
+  } else if (d && typeof d === 'object') {
+    for (const [k, v] of Object.entries(d)) map[k.replace(/^body\./, '')] = Array.isArray(v) ? String(v[0]) : String(v)
+  }
+  return map
+}
+function reportActionError(e, targetMap, fallback) {
+  const map = extractServerErrors(e)
+  Object.assign(targetMap, map)
+  if (e?.status !== 422 || !Object.keys(map).length) ElMessage.error(e?.message || fallback)
 }
 
-function onStart() { act(() => renewalsApi.start(task.value.id), '已接单') }
-function onSubmit() { act(() => renewalsApi.submit(task.value.id), '已提交待验证') }
+function validateReviewDateVal(form, val, reviewRequired) {
+  const t = todayLocal()
+  if (!val) return reviewRequired ? '请填写下次复核日期' : null
+  if (val <= t) return '下次复核日期必须晚于今天'
+  if (!form.newIsLongTerm && form.newExpiryDate && val > form.newExpiryDate) return '下次复核日期不得晚于新到期日'
+  return null
+}
+function validateExpiryDateVal(form, val) {
+  if (form.newIsLongTerm) return val ? '勾选长期有效时，新到期日必须为空' : null
+  if (!val) return '请填写新到期日，或勾选长期有效'
+  if (val <= todayLocal()) return '新到期日必须晚于今天'
+  return null
+}
+function validateCostVal(val) {
+  if (val === null || val === undefined || val === '') return null
+  const n = Number(val)
+  if (!Number.isFinite(n) || n < 0 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) return '实际费用须为不小于 0 的金额，且最多两位小数'
+  return null
+}
 
+// ---------- IN_PROGRESS 申报表单 ----------
+const declFormRef = ref(null)
+const declForm = ref(formFromTask(null))
+const declErrors = ref({})
+const savingDecl = ref(false)
+const submittingTask = ref(false)
+function syncDeclForm() { declForm.value = formFromTask(task.value); declErrors.value = {} }
+
+const declRules = computed(() => ({
+  newExpiryDate: [{ validator: (_a, v, cb) => { const err = isReview.value ? null : validateExpiryDateVal(declForm.value, v); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }],
+  newReviewDate: [{ validator: (_a, v, cb) => { const err = validateReviewDateVal(declForm.value, v, isReview.value); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }],
+  costActual: [{ validator: (_a, v, cb) => { const err = validateCostVal(v); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }],
+  completionNotes: [{ max: 2000, message: '完成说明不能超过 2000 字符', trigger: 'blur' }]
+}))
+function onDeclLtChange() {
+  if (declForm.value.newIsLongTerm) declForm.value.newExpiryDate = ''
+  nextTick(() => { declFormRef.value?.clearValidate(['newExpiryDate', 'newReviewDate']); revalidateReviewDate() })
+}
+function revalidateReviewDate() {
+  if (declForm.value.newReviewDate) declFormRef.value?.validateField('newReviewDate').catch(() => {})
+}
+
+function declPayload() {
+  const f = declForm.value
+  return {
+    newExpiryDate: f.newIsLongTerm ? null : (f.newExpiryDate || null),
+    newIsLongTerm: isReview.value ? false : !!f.newIsLongTerm,
+    newReviewDate: f.newReviewDate || null,
+    costActual: f.costActual === null || f.costActual === undefined ? '' : f.costActual,
+    costCurrency: f.costCurrency || 'CNY',
+    completionNotes: f.completionNotes || ''
+  }
+}
+
+async function onSaveDecl() {
+  savingDecl.value = true
+  declErrors.value = {}
+  try {
+    await renewalsApi.saveDeclaration(task.value.id, declPayload())
+    await loadTask({ preserveForm: true })
+    ElMessage.success('申报结果已暂存')
+  } catch (e) { reportActionError(e, declErrors.value, '暂存失败') } finally { savingDecl.value = false }
+}
+
+async function onSubmit() {
+  if (!declFormRef.value) return
+  submittingTask.value = true
+  declErrors.value = {}
+  try {
+    await declFormRef.value.validate()
+  } catch { submittingTask.value = false; return }
+  try {
+    await renewalsApi.submit(task.value.id, declPayload())
+    ElMessage.success('已提交待验证')
+    await loadTask()
+    emit('changed')
+  } catch (e) {
+    reportActionError(e, declErrors.value, '提交失败')
+    await loadTask({ preserveForm: true })
+  } finally { submittingTask.value = false }
+}
+
+async function onStart() {
+  try { await renewalsApi.start(task.value.id); ElMessage.success('已接单'); await loadTask(); emit('changed') }
+  catch (e) { ElMessage.error(e.message || '操作失败') }
+}
+function onEvidenceChange() { loadTask({ preserveForm: true }); emit('changed') }
+
+// ---------- 验证完成（核验确认） ----------
 const completeVisible = ref(false)
 const completeFormRef = ref(null)
-const completeForm = ref({ newExpiryDate: '', newIsLongTerm: false, newReviewDate: '', completionNotes: '', costActual: null })
-const completeTip = computed(() => isReview.value ? '完成后将回写凭证复核日期并生成“续期已完成”通知。' : '完成后将回写凭证到期日并生成“续期已完成”通知。')
-function localDate(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
-function disableNotAfterToday(d) { return localDate(d) <= todayLocal() }
+const completeForm = ref({ ...formFromTask(null), correctionNote: '' })
+const completeErrors = ref({})
+const completing = ref(false)
+
+const completeTip = computed(() => isReview.value
+  ? '请核对经办人申报值与证据；确认后才回写凭证复核日期。'
+  : '请核对经办人申报值与证据；确认后才回写凭证到期日并解除自动静默。')
+
+// 与后端 diffDeclared 口径一致：仅比较实际生效的申报维度
+function normComparable(f, reviewMode) {
+  const newIsLongTerm = reviewMode ? false : !!f.newIsLongTerm
+  const newExpiryDate = reviewMode || newIsLongTerm ? null : (f.newExpiryDate || null)
+  const newReviewDate = f.newReviewDate || null
+  const costCents = f.costActual === null || f.costActual === undefined || f.costActual === '' ? null : Math.round(Number(f.costActual) * 100)
+  return {
+    newIsLongTerm, newExpiryDate, newReviewDate, costCents,
+    costCurrency: f.costCurrency || 'CNY', completionNotes: String(f.completionNotes || '').trim()
+  }
+}
+const completeModified = computed(() => {
+  if (!task.value) return false
+  const a = normComparable(formFromTask(task.value), isReview.value)
+  const b = normComparable(completeForm.value, isReview.value)
+  return a.newIsLongTerm !== b.newIsLongTerm || a.newExpiryDate !== b.newExpiryDate || a.newReviewDate !== b.newReviewDate
+    || a.costCents !== b.costCents || (a.costCents !== null && a.costCurrency !== b.costCurrency) || a.completionNotes !== b.completionNotes
+})
+const modifiedLabels = computed(() => {
+  if (!task.value) return []
+  const a = normComparable(formFromTask(task.value), isReview.value)
+  const b = normComparable(completeForm.value, isReview.value)
+  const labels = []
+  if (a.newIsLongTerm !== b.newIsLongTerm || a.newExpiryDate !== b.newExpiryDate) labels.push('新到期日/长期有效')
+  if (a.newReviewDate !== b.newReviewDate) labels.push('下次复核日期')
+  if (a.costCents !== b.costCents || (a.costCents !== null && a.costCurrency !== b.costCurrency)) labels.push('实际费用')
+  if (a.completionNotes !== b.completionNotes) labels.push('完成说明')
+  return labels
+})
+
 const completeRules = computed(() => {
-  const r = { completionNotes: [{ max: 2000, message: '完成说明不能超过 2000 字符', trigger: 'blur' }] }
-  if (isReview.value) r.newReviewDate = [{ validator: (_a, v, cb) => (!v ? cb(new Error('请填写下次复核日期')) : v <= todayLocal() ? cb(new Error('下次复核日期必须晚于今天')) : cb()), trigger: 'change' }]
-  else r.newExpiryDate = [{ validator: (_a, v, cb) => (completeForm.value.newIsLongTerm ? cb() : !v ? cb(new Error('请填写新到期日，或勾选长期有效')) : v <= todayLocal() ? cb(new Error('新到期日必须晚于今天')) : cb()), trigger: 'change' }]
+  const r = {
+    newReviewDate: [{ validator: (_a, v, cb) => { const err = validateReviewDateVal(completeForm.value, v, isReview.value); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }],
+    completionNotes: [{ max: 2000, message: '完成说明不能超过 2000 字符', trigger: 'blur' }],
+    costActual: [{ validator: (_a, v, cb) => { const err = validateCostVal(v); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }],
+    correctionNote: [{ validator: (_a, v, cb) => {
+      if (!completeModified.value) return cb()
+      const text = String(v || '').trim()
+      if (!text) return cb(new Error('修改了申报字段，请填写修正说明'))
+      if (text.length > 500) return cb(new Error('修正说明不能超过 500 字符'))
+      cb()
+    }, trigger: ['blur', 'change'] }]
+  }
+  if (!isReview.value) r.newExpiryDate = [{ validator: (_a, v, cb) => { const err = validateExpiryDateVal(completeForm.value, v); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }]
   return r
 })
-function onLongTermChange(checked) { if (checked) { completeForm.value.newExpiryDate = ''; nextTick(() => completeFormRef.value?.clearValidate('newExpiryDate')) } }
+function onLongTermChange() {
+  if (completeForm.value.newIsLongTerm) completeForm.value.newExpiryDate = ''
+  nextTick(() => { completeFormRef.value?.clearValidate('newExpiryDate'); revalidateCompleteReviewDate() })
+}
+function revalidateCompleteReviewDate() {
+  if (completeForm.value.newReviewDate) completeFormRef.value?.validateField('newReviewDate').catch(() => {})
+}
+
 async function openComplete() {
-  completeForm.value = { newExpiryDate: '', newIsLongTerm: false, newReviewDate: '', completionNotes: '', costActual: null }
+  completeForm.value = { ...formFromTask(task.value), correctionNote: '' }
+  completeErrors.value = {}
   completeVisible.value = true
   await nextTick(); completeFormRef.value?.clearValidate()
 }
 async function submitComplete() {
   if (!completeFormRef.value) return
+  completeErrors.value = {}
   const okv = await completeFormRef.value.validate().catch(() => false)
   if (!okv) return
-  const f = completeForm.value
+  completing.value = true
   try {
+    const f = completeForm.value
     await renewalsApi.complete(task.value.id, {
-      newExpiryDate: f.newIsLongTerm ? null : f.newExpiryDate,
-      newIsLongTerm: !!f.newIsLongTerm,
-      newReviewDate: isReview.value ? f.newReviewDate : null,
-      completionNotes: f.completionNotes,
-      costActual: f.costActual === null || f.costActual === undefined ? '' : f.costActual
+      newExpiryDate: f.newIsLongTerm || isReview.value ? null : f.newExpiryDate,
+      newIsLongTerm: isReview.value ? false : !!f.newIsLongTerm,
+      newReviewDate: f.newReviewDate || null,
+      completionNotes: f.completionNotes || '',
+      costActual: f.costActual === null || f.costActual === undefined ? '' : f.costActual,
+      costCurrency: f.costCurrency || 'CNY',
+      correctionNote: completeModified.value ? f.correctionNote.trim() : ''
     })
     ElMessage.success('验证完成，凭证已回写')
     completeVisible.value = false
     await loadTask()
-    emitsChanged()
-  } catch (e) { ElMessage.error(e.message || '验证失败') }
+    emit('changed')
+  } catch (e) { reportActionError(e, completeErrors.value, '验证失败') } finally { completing.value = false }
 }
 
+// ---------- 退回 / 取消 / 改派 ----------
 const reasonVisible = ref(false)
 const reasonFormRef = ref(null)
 const reasonForm = ref({ reason: '' })
@@ -254,7 +502,7 @@ async function submitReason() {
     else await renewalsApi.cancel(task.value.id, reasonForm.value.reason)
     ElMessage.success(reasonMode.value === 'reject' ? '已退回给经办人' : '任务已取消')
     reasonVisible.value = false
-    await loadTask(); emitsChanged()
+    await loadTask(); emit('changed')
   } catch (e) { ElMessage.error(e.message || '操作失败') }
 }
 function openReject() { openReason('reject') }
@@ -277,11 +525,9 @@ async function submitReassign() {
     await renewalsApi.reassign(task.value.id, reassignForm.value.assigneeUserId)
     ElMessage.success('已改派并通知新经办人')
     reassignVisible.value = false
-    await loadTask(); emitsChanged()
+    await loadTask(); emit('changed')
   } catch (e) { ElMessage.error(e.message || '改派失败') }
 }
-
-function emitsChanged() { emit('changed') }
 
 watch(() => props.visible, (v) => {
   if (!v) { completeVisible.value = false; reasonVisible.value = false; reassignVisible.value = false }
@@ -294,7 +540,12 @@ watch(() => props.visible, (v) => {
 .cm-detail-alert { margin-bottom: 12px; }
 .cm-detail-section { margin-top: 20px; }
 .cm-detail-hint { margin-bottom: 8px; }
+.cm-dialog-alert { margin-bottom: 12px; }
+.cm-task-meta { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--cm-border); }
+.cm-decl-form, .cm-complete-form { margin-top: 8px; }
+.cm-field-hint { margin-top: 4px; line-height: 1.5; }
+.cm-cost-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .cm-drawer-foot { display: flex; align-items: flex-end; gap: 12px; }
 .cm-drawer-hints { flex: 1; min-width: 0; }
-.cm-dialog-alert { margin-bottom: 12px; }
+.cm-foot-btns { flex-wrap: wrap; row-gap: 8px; }
 </style>

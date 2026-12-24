@@ -1,7 +1,13 @@
 // 前端联调 E2E：走真实后端，验证登录→强制改密→重新登录→工作台→菜单权限闭环。
 import { chromium } from 'playwright-core'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+const CANONICAL_VERSION = readFileSync(path.join(ROOT, 'VERSION'), 'utf-8').trim()
+const [vCore, vPre] = CANONICAL_VERSION.split('-')
+const vPreLabel = vPre ? vPre.split('.').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ') : ''
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
 if (!existsSync(CHROME)) {
   console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
@@ -40,7 +46,7 @@ try {
     && (await page.locator('.cm-login-pitch').count()) === 1
     && (await page.locator('.cm-login-foot').count()) === 1)
   ck('2×2 玻璃能力卡片', (await page.locator('.cm-login-feature').count()) === 4)
-  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes('Alpha 10'))
+  ck('版本徽章读取单一来源', (await txt('.cm-login-version')).includes(`v${vCore}`) && (vPreLabel ? (await txt('.cm-login-version')).includes(vPreLabel) : true), await txt('.cm-login-version'))
   const versionRightAligned = await page.evaluate(() => {
     const top = document.querySelector('.cm-login-top').getBoundingClientRect()
     const badge = document.querySelector('.cm-login-version').getBoundingClientRect()

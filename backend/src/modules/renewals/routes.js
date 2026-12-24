@@ -33,14 +33,20 @@ const createSchema = z.object({
     dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
   })
 })
+const declarationFields = {
+  newExpiryDate: z.string().optional().nullable(),
+  newIsLongTerm: z.union([z.boolean(), z.number(), z.string()]).optional(),
+  newReviewDate: z.string().optional().nullable(),
+  completionNotes: z.string().optional(),
+  costActual: z.union([z.number(), z.string()]).optional().nullable(),
+  costCurrency: z.string().optional().nullable()
+}
+const declarationSchema = z.object({ body: z.object(declarationFields).optional() })
 const completeSchema = z.object({
   body: z.object({
-    newExpiryDate: z.string().optional().nullable(),
-    newIsLongTerm: z.union([z.boolean(), z.number(), z.string()]).optional(),
-    newReviewDate: z.string().optional().nullable(),
-    completionNotes: z.string().max(2000).optional(),
-    costActual: z.union([z.number(), z.string()]).optional().nullable()
-  })
+    ...declarationFields,
+    correctionNote: z.string().optional().nullable()
+  }).optional()
 })
 const reasonSchema = z.object({ body: z.object({ reason: z.string().min(1).max(500) }) })
 const reassignSchema = z.object({ body: z.object({ assigneeUserId: z.number().int().positive() }) })
@@ -63,10 +69,12 @@ router.post('/batch-create', requirePermission('renewal:create'), validate(batch
 
 router.post('/:id/start', requirePermission('renewal:handle'), validate(idParam), (req, res) =>
   ok(res, service.startTask(req.user, req.params.id), '已接单'))
-router.post('/:id/submit', requirePermission('renewal:handle'), validate(idParam), (req, res) =>
-  ok(res, service.submitTask(req.user, req.params.id), '已提交待验证'))
+router.post('/:id/declaration', requirePermission('renewal:handle'), validate(idParam.merge(declarationSchema)), (req, res) =>
+  ok(res, service.saveDeclaration(req.user, req.params.id, req.body || {}), '申报结果已保存'))
+router.post('/:id/submit', requirePermission('renewal:handle'), validate(idParam.merge(declarationSchema)), (req, res) =>
+  ok(res, service.submitTask(req.user, req.params.id, req.body || {}), '已提交待验证'))
 router.post('/:id/complete', requirePermission('renewal:verify'), validate(idParam.merge(completeSchema)), (req, res) =>
-  ok(res, service.completeTask(req.user, req.params.id, req.body), '验证完成，凭证已回写'))
+  ok(res, service.completeTask(req.user, req.params.id, req.body || {}), '验证完成，凭证已回写'))
 router.post('/:id/reject', requirePermission('renewal:verify'), validate(idParam.merge(reasonSchema)), (req, res) =>
   ok(res, service.rejectTask(req.user, req.params.id, req.body.reason), '任务已退回'))
 router.post('/:id/cancel', requirePermission('renewal:verify'), validate(idParam.merge(reasonSchema)), (req, res) =>
