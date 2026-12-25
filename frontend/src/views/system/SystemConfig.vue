@@ -25,7 +25,7 @@
             </div>
             <div class="cm-brand-logo-ops">
               <input ref="logoInputRef" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp" style="display:none" @change="onLogoPick" />
-              <el-button size="small" type="primary" plain :loading="uploadingLogo" @click="logoInputRef && logoInputRef.click()">上传 / 替换 Logo</el-button>
+              <el-button size="small" type="primary" plain :loading="uploadingLogo" @click="triggerLogoPick">上传 / 替换 Logo</el-button>
               <el-button size="small" :disabled="!isCustomLogo" @click="resetLogoDefault">恢复默认</el-button>
               <div class="cm-muted cm-small">支持 SVG / PNG / JPG / WebP，单文件 ≤ 1MB；保存于数据目录 branding/，随备份一致恢复。</div>
             </div>
@@ -82,6 +82,12 @@ const itemsByGroup = (g) => items.value.filter((i) => i.group === g)
 const normalize = (v) => Array.isArray(v) ? [...v].sort().join(',') : String(v)
 const isDirty = (item) => normalize(draft.value[item.key]) !== normalize(original.value[item.key])
 const dirtyKeys = computed(() => items.value.filter(isDirty).map((i) => i.key))
+
+// v-for 内的模板 ref 会被 Vue 收集为数组，统一兼容数组/单元素，避免按钮点击报 click is not a function
+function triggerLogoPick() {
+  const el = Array.isArray(logoInputRef.value) ? logoInputRef.value[0] : logoInputRef.value
+  if (el && typeof el.click === 'function') el.click()
+}
 
 function onLogoError(e) {
   const img = e?.target

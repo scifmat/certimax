@@ -9,6 +9,13 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.16] - 2026-12-25
+
+### Fixed
+
+- **系统配置页「上传 / 替换 Logo」按钮无响应**：`v-for` 内的模板 ref 被 Vue 收集为数组，直接调用 `logoInputRef.click()` 抛 `TypeError`；新增 `triggerLogoPick()` 兼容数组与单元素，点击按钮可正常唤起文件选择器并上传。
+- `alpha15-e2e` 改为真实点击按钮并通过 `filechooser` 选文件，断言无未捕获异常，防止回归。
+
 ## [1.0.0-alpha.15] - 2026-12-25
 
 ### Added

@@ -90,12 +90,18 @@ try {
   const logoPath = join(tmpdir(), 'certimax-a15-logo.png')
   writeFileSync(logoPath, Buffer.from(pngB64, 'base64'))
   const versionBefore = await page.locator('link[rel~="icon"]').getAttribute('href')
-  await page.locator('input[type=file]').first().setInputFiles(logoPath)
+  // 真实点击「上传 / 替换 Logo」按钮并通过 filechooser 选文件，覆盖 v-for 内模板 ref 数组问题
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser', { timeout: 8000 }),
+    page.getByRole('button', { name: '上传 / 替换 Logo' }).click()
+  ])
+  await chooser.setFiles(logoPath)
   await page.waitForTimeout(900)
   const versionAfter = await page.locator('link[rel~="icon"]').getAttribute('href')
   const sideLogo = await page.locator('.cm-logo-mark').getAttribute('src')
   ck('上传 Logo 后 favicon 与侧边栏 Logo 即时更新', versionAfter !== versionBefore && sideLogo === versionAfter,
     `before=${versionBefore} after=${versionAfter}`)
+  ck('点击「上传 / 替换 Logo」按钮无未捕获异常', errors.length === 0, JSON.stringify(errors))
   await page.locator('.cm-user-chip').first().click(); await page.waitForTimeout(200)
   await page.getByText('退出登录').first().click(); await page.waitForTimeout(550)
   await page.waitForTimeout(350)
