@@ -6,13 +6,23 @@ const handler = (req, res, next, options) => {
   res.status(429).json({ code: 429, message: options.message, data: null })
 }
 
+// 登录限流单独返回剩余等待秒数（与 Retry-After 头同源），不改变 10 次/分钟/IP 策略
+const loginHandler = (req, res, next, options) => {
+  const resetAt = req.rateLimit?.resetTime
+  const seconds = Math.max(1, resetAt ? Math.ceil((resetAt.getTime() - Date.now()) / 1000) : Math.ceil(options.windowMs / 1000))
+  const message = `登录请求过于频繁，请 ${seconds} 秒后再试`
+  res.setHeader('Retry-After', String(seconds))
+  res.status(429).json({ code: 429, message, data: { retryAfterSeconds: seconds } })
+}
+
+// 默认保持 10 次/分钟/IP；窗口仅用于受控回归测试加速恢复，生产默认 60s 不变
 export const loginLimiter = rateLimit({
-  windowMs: 60 * 1000,
+  windowMs: Number(process.env.CERTIMAX_LOGIN_RATE_WINDOW_MS || 60 * 1000),
   limit: Number(process.env.CERTIMAX_LOGIN_RATE_LIMIT || 10),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: '登录请求过于频繁，请一分钟后再试',
-  handler,
+  message: '登录请求过于频繁，请稍后再试',
+  handler: loginHandler,
   skip: (req) => false
 })
 

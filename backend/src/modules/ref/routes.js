@@ -6,4 +6,5 @@ import * as service from './service.js'
 const router = Router()
 router.get('/users', (req, res) => ok(res, service.refUsers(req.user)))
 router.get('/departments/tree', (req, res) => ok(res, service.refDepartmentTree(req.user)))
+router.get('/config', (req, res) => ok(res, service.refPublicConfig()))
 export default router

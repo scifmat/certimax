@@ -1,13 +1,15 @@
 <template>
   <div>
     <div class="cm-toolbar" style="margin-bottom:8px">
-      <input ref="inputRef" type="file" multiple :accept="FILE_ACCEPT" style="display:none" @change="onPick" />
+      <input ref="inputRef" type="file" multiple :accept="acceptTypes" style="display:none" @change="onPick" />
       <el-button v-if="canUpload && !readonly" size="small" type="primary" plain :loading="uploading" @click="inputRef && inputRef.click()">
         {{ isTask ? '上传证据' : '上传附件' }}
       </el-button>
       <span class="cm-muted cm-small">
-        仅支持 PDF / JPG / PNG，单文件 ≤ {{ maxMb }}MB，每条{{ isTask ? '任务' : '凭证' }}最多 {{ maxCount }} 个；删除为软删除。
+        仅支持 {{ allowedTypesLabel }}，单文件 ≤ {{ maxMb }}MB，每条{{ isTask ? '任务' : '凭证' }}最多 {{ maxCount }} 个；删除为软删除。
+        <template v-if="configLoadError">（配置加载失败，已按默认值展示）</template>
       </span>
+      <el-button v-if="configLoadError" link type="primary" size="small" @click="loadPublicConfig">重试加载配置</el-button>
     </div>
     <el-table :data="files" size="small" border :empty-text="isTask ? '暂无证据附件' : '暂无附件'" v-loading="loading">
       <el-table-column prop="file_name" label="文件名" min-width="220" show-overflow-tooltip />
@@ -39,7 +41,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { filesApi } from '@/api/files'
 import { renewalsApi } from '@/api/renewals'
-import { FILE_ACCEPT, LIMITS } from '@/utils/constants'
+import { refApi } from '@/api/ref'
+import { LIMITS } from '@/utils/constants'
 import { formatDateTime } from '@/utils/date'
 import { formatFileSize } from '@/utils/mockFile'
 
@@ -55,7 +58,14 @@ const isTask = computed(() => props.ownerType === 'TASK')
 const canUpload = computed(() => session.hasPermission('file:upload'))
 const canDownload = computed(() => session.hasPermission('file:download'))
 const canDelete = computed(() => session.hasPermission('file:delete'))
-const maxMb = 20
+const DEFAULT_MAX_MB = 20
+const DEFAULT_TYPES = ['pdf', 'jpg', 'png']
+const maxMb = ref(DEFAULT_MAX_MB)
+const allowedTypes = ref([...DEFAULT_TYPES])
+const configLoadError = ref(false)
+const allowedTypesLabel = computed(() => allowedTypes.value.map((t) => String(t).toUpperCase()).join(' / '))
+const TYPE_MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' }
+const acceptTypes = computed(() => allowedTypes.value.map((t) => `.${t}${TYPE_MIME[t] ? ',' + TYPE_MIME[t] : ''}`).join(','))
 const maxCount = LIMITS.FILES_PER_CREDENTIAL || 20
 
 const inputRef = ref(null)
@@ -73,7 +83,23 @@ async function load() {
   try { files.value = isTask.value ? await renewalsApi.files(props.ownerId) : await filesApi.list(props.ownerId) }
   catch { files.value = [] } finally { loading.value = false }
 }
-onMounted(load)
+// 公开配置与后端上传校验同源；加载失败回退默认值并给轻量提示，不阻塞上传
+async function loadPublicConfig() {
+  configLoadError.value = false
+  try {
+    const cfg = await refApi.publicConfig()
+    const mb = Number(cfg?.uploadMaxSizeMb)
+    maxMb.value = Number.isInteger(mb) && mb >= 1 ? mb : DEFAULT_MAX_MB
+    const types = Array.isArray(cfg?.allowedFileTypes) ? cfg.allowedFileTypes.map((t) => String(t).trim().toLowerCase()).filter(Boolean) : []
+    allowedTypes.value = types.length ? types : [...DEFAULT_TYPES]
+  } catch {
+    maxMb.value = DEFAULT_MAX_MB
+    allowedTypes.value = [...DEFAULT_TYPES]
+    configLoadError.value = true
+    ElMessage.warning('附件配置加载失败，已按默认上限展示，可点击重试')
+  }
+}
+onMounted(() => { loadPublicConfig(); load() })
 watch(() => props.ownerId, () => load())
 
 async function onPick(e) {

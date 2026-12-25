@@ -9,6 +9,24 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.14] - 2026-12-25
+
+### Added
+
+- **P3-01 公开配置子集接口 `GET /api/ref/config`**：所有已登录用户可读，仅白名单返回 `uploadMaxSizeMb` 与 `allowedFileTypes`，不暴露会话/审计/备份/预警等管理配置项；`GET/PUT /api/config` 权限与行为不变（仅 `config:manage`）。
+
+### Fixed
+
+- **P3-01 附件上传上限/类型提示硬编码**：`FileManager.vue` 改为读取 `/api/ref/config` 动态展示「仅支持 X / Y / Z，单文件 ≤ N MB」与隐藏 file input 的 `accept`；加载失败回退默认值并给轻量提示与重试入口，不阻塞上传。上传超限时后端 422 文案补充当前上限（如「文件大小超过系统配置的上限（1MB）」），与界面提示同源。
+- **P3-02 重复输入已选标签按回车取消该标签**：`CredentialForm.vue` 在回车捕获阶段接管标签提交，已选标签重复回车不触发 el-select toggle-off，清空输入并提示「该标签已添加」，原有标签保留；单次回车即可新增合法标签。
+- **P3-04 标签达 10 个上限无可见提示**：移除 `:multiple-limit="10"` 由 `onTagsUpdate` 统一兜底，回车与选择路径均即时提示「标签最多 10 个」，总数保持 10、已有标签不清空。
+- **P3-05 登录限流提示不含等待秒数**：`loginLimiter` 429 响应文案改为「登录请求过于频繁，请 X 秒后再试」，同源设置 `Retry-After` 头与 `data.retryAfterSeconds`；默认 10 次/分钟/IP 策略与账号 5 次错误锁定提示均不变。前端 `request.js` / `Login.vue` 展示含秒数提示，响应无秒数时保留原兜底文案。
+- **P3-03 部署运维指南健康检查说明**：`docs/部署与运维指南.md`（不入库）同步为 `/api/health` 仅返回 `status/time` 用于冒烟、详细健康使用仅超管可访问的 `/api/health/detail`；仓库内 `README.md`、`backend/README.md` 与部署脚本注释已核对一致。
+
+### Tests
+
+- 新增 `tests/integration/alpha14-fixes.test.mjs`（13 项后端集成）、`alpha14-ratelimit.test.mjs`（5 项限流回归）、`alpha14-e2e.test.mjs`（11 项浏览器 E2E）、`alpha14-ratelimit-e2e.test.mjs`（登录页秒数提示与恢复），注册进 `test:all`、`test:ci`、`test:e2e:all`。
+
 ## [1.0.0-alpha.13] - 2026-12-25
 
 ### Fixed

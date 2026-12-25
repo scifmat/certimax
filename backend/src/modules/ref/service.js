@@ -1,7 +1,20 @@
 // 只读引用数据（需求 5.3.4 / 5.7）：任何已登录用户可读，仅返回最小字段，按角色数据范围过滤。
 // 管理接口 /api/users、/api/departments/tree 权限不变；引用数据不得返回账号、哈希、手机等敏感字段。
-import { getDb } from '../../db/index.js'
+import { getDb, configNumber, configValue } from '../../db/index.js'
 import { deptTreeIds } from '../../middleware/scope.js'
+
+/**
+ * 公开展示配置：仅供已登录前端渲染附件提示等非敏感文案，白名单字段。
+ * 不含管理配置（会话/审计/备份/预警等），管理接口 /api/config 权限与行为不变。
+ */
+export function refPublicConfig() {
+  let uploadMaxSizeMb = configNumber('uploadMaxSizeMb', 20)
+  if (!Number.isInteger(uploadMaxSizeMb) || uploadMaxSizeMb < 1) uploadMaxSizeMb = 20
+  let allowedFileTypes
+  try { allowedFileTypes = JSON.parse(configValue('allowedFileTypes', 'pdf,jpg,png')) } catch { allowedFileTypes = [] }
+  if (!Array.isArray(allowedFileTypes) || !allowedFileTypes.length) allowedFileTypes = ['pdf', 'jpg', 'png']
+  return { uploadMaxSizeMb, allowedFileTypes }
+}
 
 function scopeOf(user) {
   const role = getDb().prepare('SELECT data_scope FROM roles WHERE id = ?').get(user.role_id)

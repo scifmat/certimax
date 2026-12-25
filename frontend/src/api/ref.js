@@ -3,5 +3,6 @@ import request from '@/utils/request'
 
 export const refApi = {
   users: () => request.get('/ref/users'),
-  departmentsTree: () => request.get('/ref/departments/tree')
+  departmentsTree: () => request.get('/ref/departments/tree'),
+  publicConfig: () => request.get('/ref/config')
 }

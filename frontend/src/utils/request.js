@@ -45,7 +45,13 @@ request.interceptors.response.use(
     } else if (status === 403) {
       showMessageOnce('error', message || '无权限')
     } else if (status === 429) {
-      showMessageOnce('warning', message || '操作过于频繁，请稍后再试')
+      const retryHeader = error.response?.headers?.['retry-after']
+      const retrySeconds = Number(error.response?.data?.data?.retryAfterSeconds ?? retryHeader)
+      const fallback = message || '操作过于频繁，请稍后再试'
+      const text = Number.isFinite(retrySeconds) && retrySeconds > 0 && !/\d+\s*秒后再试/.test(fallback)
+        ? `${fallback}（请 ${Math.ceil(retrySeconds)} 秒后再试）`
+        : fallback
+      showMessageOnce('warning', text)
     } else if (status === 422) {
       const details = body?.data
       const first = Array.isArray(details) ? details[0]?.message : null
@@ -58,7 +64,8 @@ request.interceptors.response.use(
     } else if (status !== 401 && status !== 403) {
       showMessageOnce('error', message || '网络错误，请稍后重试')
     }
-    return Promise.reject({ status, code, message, details: body?.data })
+    const retryAfterSeconds = Number(error.response?.data?.data?.retryAfterSeconds ?? error.response?.headers?.['retry-after']) || undefined
+    return Promise.reject({ status, code, message, details: body?.data, retryAfterSeconds })
   }
 )
 

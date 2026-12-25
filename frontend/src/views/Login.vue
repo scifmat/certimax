@@ -163,7 +163,8 @@ async function submit() {
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
     router.replace(redirect)
   } catch (e) {
-    error.value = e.message || '登录失败，请稍后重试'
+    // 429 提示由后端携带等待秒数；无秒数时保留原兜底文案，账号锁定提示不受影响
+    error.value = e.message || (e.retryAfterSeconds ? `登录请求过于频繁，请 ${e.retryAfterSeconds} 秒后再试` : '登录失败，请稍后重试')
   } finally {
     loading.value = false
   }

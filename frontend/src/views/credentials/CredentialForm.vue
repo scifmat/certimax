@@ -128,10 +128,10 @@
             filterable
             allow-create
             default-first-option
-            :multiple-limit="10"
             no-data-text="输入内容后按回车创建新标签"
             placeholder="输入后回车添加，最多 10 个，每个不超过 20 字符"
             style="width: 100%"
+            @keydown.enter.capture="onTagsKeydownEnter"
             @update:model-value="onTagsUpdate"
           >
             <el-option v-for="t in tagSuggestions" :key="t" :value="t" :label="t" />
@@ -206,6 +206,28 @@ const formFields = computed(() => [...COMMON_FIELDS, ...(EXTENSION_FIELDS[form.v
 const deptOptions = computed(() => deptList.value || [])
 
 const tagSuggestions = ref([])
+
+// 回车前捕获：已选标签重复回车不触发 el-select 的 toggle-off，超上限/超长即时提示并保留已选标签
+function onTagsKeydownEnter(e) {
+  const raw = e.target?.value
+  if (typeof raw !== 'string') return
+  const val = raw.trim()
+  if (!val) return
+  const tags = Array.isArray(form.value.tags) ? form.value.tags : []
+  let tip = ''
+  if (tags.includes(val)) tip = '该标签已添加'
+  else if (val.length > 20) tip = '单个标签不能超过 20 字符'
+  else if (tags.length >= 10) tip = '标签最多 10 个'
+  // 接管回车提交：单次回车即新增合法标签，已选标签重复回车不 toggle-off，超限/超长即时提示并保留原标签
+  e.preventDefault()
+  e.stopPropagation()
+  if (tip) ElMessage.warning(tip)
+  else onTagsUpdate([...tags, val])
+  if (e.target) {
+    e.target.value = ''
+    e.target.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
 
 // 在 modelValue 更新阶段拦截非法标签：拒绝超长标签、保留原有合法标签，不整体覆盖清空已选数组
 function onTagsUpdate(val) {
