@@ -9,6 +9,23 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.15] - 2026-12-25
+
+### Added
+
+- **品牌配置化**：`siteNameEn`（默认 `CertiMax`）、`siteNameZh`（默认 `企业凭证台账管理系统`）、`siteLogo` 三项系统配置；公开只读接口 `GET /api/branding` 与 `GET /api/branding/logo`（登录前可访问，仅返回品牌字段）；`config:manage` 可上传/替换/恢复默认 Logo，存于 `data/branding/` 并纳入备份/恢复。
+- 迁移 `009_branding.sql`（只增不改、幂等）：旧 `siteName` 保留兼容，作为 `siteNameZh` 初始值，界面不再以旧单字段为主；历史审计对象列仍显示中文配置项名。
+
+### Changed
+
+- **系统管理菜单展示文案**：用户管理→系统用户管理、部门树管理→部门信息配置、敏感信息查看权限→敏感信息授权、审计日志→审计日志查看、备份管理→数据备份管理；路由 URL、权限码、接口与审计动作/对象语义不变。
+- **全站品牌联动**：新增全局品牌状态，登录前拉取公开品牌接口，失败回退默认；侧边栏、登录页（含版权行）、`document.title`（统一「页面名 · 英文名 · 中文名」）、favicon 随配置即时生效；Logo 版本参数确保缓存失效。
+- 系统基础配置页增加站点英文/中文名称校验（必填、1–50 字符、去首尾空格）与 Logo 预览/上传/恢复默认，支持 SVG/PNG/JPG/WebP ≤ 1MB，SVG 严格拒绝脚本/事件属性/DOCTYPE/ENTITY 并带 CSP `sandbox` 与 `nosniff` 响应头。
+
+### Tests
+
+- 新增 `tests/integration/alpha15-fixes.test.mjs`（25 项后端集成）与 `alpha15-e2e.test.mjs`（17 项浏览器 E2E），注册进 `test:all`、`test:ci`、`test:e2e:all`；同步更新 `ui-auth-e2e` 菜单文案断言；交付库升级至 `009_branding`，10 张业务表 0 行、两哈希不变。
+
 ## [1.0.0-alpha.14] - 2026-12-25
 
 ### Added

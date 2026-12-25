@@ -158,7 +158,7 @@ async function run() {
   ck('P3-02 复核提醒提前天数保持 30 未被静默改动', cfgAfterOver.reviewDaysBefore === 30, `value=${cfgAfterOver.reviewDaysBefore}`)
 
   // ---------- P3-03 审计 CSV 时区与操作对象 ----------
-  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteName', value: 'A13审计对象测试站点' }] } })
+  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteNameZh', value: 'A13审计对象测试站点' }] } })
   const exportRes = await fetch(BASE + '/api/audit/export', { headers: { Cookie: admin.cookie, 'X-Requested-With': 'XMLHttpRequest' } })
   const csvBuf = Buffer.from(await exportRes.arrayBuffer())
   ck('P3-03 CSV 保持 UTF-8 BOM', csvBuf[0] === 0xef && csvBuf[1] === 0xbb && csvBuf[2] === 0xbf)
@@ -173,13 +173,13 @@ async function run() {
   ck('P3-03 CSV 全部时间为 Asia/Shanghai YYYY-MM-DD HH:mm:ss', dataRows.length > 0 && dataRows.every((c) => timeRe.test(c[0])), dataRows[0]?.[0] || '')
   ck('P3-03 CSV 操作对象列无空值', dataRows.every((c) => !!String(c[3] || '').trim()))
   const configRows = dataRows.filter((c) => c[2] === '系统配置变更')
-  ck('P3-03 配置变更操作对象含中文配置项名', configRows.length > 0 && configRows.every((c) => c[3].includes('站点名称')), configRows[0]?.[3] || '')
+  ck('P3-03 配置变更操作对象含中文配置项名', configRows.length > 0 && configRows.every((c) => c[3].includes('站点中文名称')), configRows[0]?.[3] || '')
   const grantRows = dataRows.filter((c) => c[2] === '敏感信息授权' || c[2] === '敏感信息授权变更')
   ck('P3-03 敏感授权操作对象含角色/用户名称', grantRows.length > 0 && grantRows.every((c) => c[3].includes('：')), grantRows.map((r) => r[3]).slice(0, 3).join(' | '))
   const listAudit = (await admin.req('/api/audit?pageSize=100')).json.data.items
   ck('P3-03 审计列表 objectLabel 与 CSV 同源', listAudit.every((r) => !!r.objectLabel && !!r.createdAtLocal), JSON.stringify(listAudit[0]?.objectLabel))
   // 还原配置
-  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteName', value: '企业凭证台账管理系统' }] } })
+  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteNameZh', value: '企业凭证台账管理系统' }] } })
 
   console.log(`\n==== Alpha 13 后端修复回归：${pass} passed, ${fail} failed ====`)
   process.exit(fail ? 1 : 0)

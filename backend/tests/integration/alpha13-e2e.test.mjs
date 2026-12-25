@@ -282,15 +282,15 @@ try {
   ck('P3-03 CSV 时间为本地 YYYY-MM-DD HH:mm:ss', rowsCsv.length > 0 && rowsCsv.every((c) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(c[0])), rowsCsv[0]?.[0] || '')
   ck('P3-03 CSV 敏感授权操作对象含角色名', rowsCsv.some((c) => c[3].includes('角色：')), rowsCsv.map((c) => c[3]).slice(0, 2).join(' | '))
   await goto('#/system/configs')
-  await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteName', value: 'A13审计对象测试站点' }] }) })
-  await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteName', value: '企业凭证台账管理系统' }] }) })
+  await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteNameZh', value: 'A13审计对象测试站点' }] }) })
+  await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteNameZh', value: '企业凭证台账管理系统' }] }) })
   await page.waitForTimeout(350)
   const csvCfg = await page.evaluate(async () => {
     const res = await fetch('/api/audit/export?action=CONFIG_UPDATE', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
     return res.text()
   })
   const cfgCsvRows = csvCfg.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean).slice(1).map(cells)
-  ck('P3-03 CSV 配置变更操作对象含中文配置项', cfgCsvRows.some((c) => c[3].includes('站点名称')), cfgCsvRows.map((c) => c[3]).slice(0, 2).join(' | '))
+  ck('P3-03 CSV 配置变更操作对象含中文配置项', cfgCsvRows.some((c) => c[3].includes('站点中文名称')), cfgCsvRows.map((c) => c[3]).slice(0, 2).join(' | '))
 
   // ---------- 体验补充：低分辨率弹窗/下拉 ----------
   await page.setViewportSize({ width: 960, height: 632 })

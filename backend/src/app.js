@@ -27,6 +27,7 @@ import importExportRoutes from './modules/import-export/routes.js'
 import refRoutes from './modules/ref/routes.js'
 import configRoutes from './modules/config/routes.js'
 import { healthStatus, publicHealthStatus } from './modules/health/service.js'
+import brandRoutes from './modules/branding/routes.js'
 import backupRoutes from './modules/backup/routes.js'
 import { logout } from './modules/auth/service.js'
 
@@ -52,6 +53,9 @@ export function createApp() {
     const data = publicHealthStatus()
     res.status(data.status === 'up' ? 200 : 503).json({ code: 0, message: 'ok', data })
   })
+
+  // 公开品牌信息（登录前可读，仅品牌字段；Logo 写操作在路由内单独鉴权 + config:manage）
+  app.use('/api/branding', brandRoutes)
 
   // 公开接口：登录（限流）。退出用 optionalAuth 挂在鉴权前，兼容令牌失效场景。
   app.use('/api/auth', loginLimiter)

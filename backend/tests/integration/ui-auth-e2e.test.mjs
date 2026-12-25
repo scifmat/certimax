@@ -156,8 +156,8 @@ try {
   const selectableLabels = await page.locator('.perm-group .el-checkbox-group .el-checkbox').allTextContents()
   const alertText = await txt('.cm-card .el-alert')
   ck('角色权限配置不渲染空的系统管理分组', !groupTitles.includes('系统管理') && groupTitles.length > 0, groupTitles.join('|'))
-  ck('系统管理权限不出现在可勾选项中', !selectableLabels.some((t) => /用户管理|部门树管理|角色权限配置|预警规则配置|敏感信息查看授权管理|审计日志|备份管理|系统基础配置/.test(t)), `count=${selectableLabels.length}`)
-  ck('顶部提示含敏感信息查看入口引导', alertText.includes('系统管理权限仅系统管理员可用') && alertText.includes('敏感信息查看权限'))
+  ck('系统管理权限不出现在可勾选项中', !selectableLabels.some((t) => /系统用户管理|部门信息配置|角色权限配置|预警规则配置|敏感信息查看授权管理|审计日志查看|数据备份管理|系统基础配置/.test(t)), `count=${selectableLabels.length}`)
+  ck('顶部提示含敏感信息查看入口引导', alertText.includes('系统管理权限仅系统管理员可用') && alertText.includes('敏感信息授权'))
   const illegalSave = await api('/roles/' + certRole.id, { method: 'PUT', body: JSON.stringify({
     name: '证书管理员', description: '', data_scope: 'ALL', permissions: ['dashboard:view', 'secret:grant']
   }) })
@@ -170,7 +170,7 @@ try {
   await switchAccount('uicert', 'Strong@Pass2026!')
   ck('切换至证书管理员', (await txt('.cm-user-chip')).includes('UI证书管理员'))
   const sideText = await txt('.cm-sidebar')
-  ck('证书管理员无系统管理菜单', !sideText.includes('系统管理') && !sideText.includes('敏感信息查看权限'), sideText.slice(0, 120))
+  ck('证书管理员无系统管理菜单', !sideText.includes('系统管理') && !sideText.includes('敏感信息授权'), sideText.slice(0, 120))
   await goto('#/system/secret-grants')
   ck('直访授权页被守卫拦截到无权限页', page.url().includes('forbidden'), page.url().split('#')[1])
   const forbiddenToasts = await page.locator('.el-message').filter({ hasText: '无权限：当前角色缺少该操作权限' }).count()

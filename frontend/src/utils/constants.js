@@ -159,7 +159,7 @@ export const PERMISSION_GROUPS = [
     menu: '敏感信息',
     items: [
       { code: 'secret:manage', label: '录入 / 更新 / 删除敏感信息' },
-      { code: 'secret:view', label: '查看明文（在"敏感信息查看权限"中单独授权）', special: true }
+      { code: 'secret:view', label: '查看明文（在"敏感信息授权"中单独授权）', special: true }
     ]
   },
   {
@@ -175,13 +175,13 @@ export const PERMISSION_GROUPS = [
   {
     menu: '系统管理',
     items: [
-      { code: 'user:manage', label: '用户管理' },
-      { code: 'dept:manage', label: '部门树管理' },
+      { code: 'user:manage', label: '系统用户管理' },
+      { code: 'dept:manage', label: '部门信息配置' },
       { code: 'role:manage', label: '角色权限配置' },
       { code: 'alert:manage', label: '预警规则配置、立即执行计算' },
       { code: 'secret:grant', label: '敏感信息查看授权管理（仅系统管理员）' },
       { code: 'audit:view', label: '审计日志查看与导出' },
-      { code: 'backup:manage', label: '备份管理' },
+      { code: 'backup:manage', label: '数据备份管理' },
       { code: 'config:manage', label: '系统基础配置' }
     ]
   }

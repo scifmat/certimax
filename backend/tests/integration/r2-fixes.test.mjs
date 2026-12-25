@@ -198,8 +198,8 @@ async function run() {
 
   // ---------- R2-20 配置说明不重复 ----------
   const cfg = (await admin.req('/api/config')).data
-  const site = cfg.items.find((i) => i.key === 'siteName')
-  ck('R2-20 站点名称 description 与 label 不重复', site && site.description !== site.label && site.description.length > 4, JSON.stringify(site))
+  const site = cfg.items.find((i) => i.key === 'siteNameZh')
+  ck('R2-20 站点中文名称 description 与 label 不重复', site && site.description !== site.label && site.description.length > 4, JSON.stringify(site))
 
   // ---------- R2-05 备份目录不可写 → FAILED + 通知 + 审计 + 可理解错误（API 路径） ----------
   const backupsDir = path.join(dataDir, 'backups')

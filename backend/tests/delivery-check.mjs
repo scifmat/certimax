@@ -13,7 +13,7 @@ const dataDir = process.env.CERTIMAX_DATA_DIR
 const dbPath = path.join(dataDir, 'certimax.db')
 
 const BASELINE = {
-  migrations: (process.env.BASELINE_MIGRATIONS || '001_init,002_credentials,003_files_vault,004_notifications_jobs,005_renewals_import,006_qa_repair,007_backups_config,008_r2_repair').split(','),
+  migrations: (process.env.BASELINE_MIGRATIONS || '001_init,002_credentials,003_files_vault,004_notifications_jobs,005_renewals_import,006_qa_repair,007_backups_config,008_r2_repair,009_branding').split(','),
   businessTables: (process.env.BASELINE_BUSINESS_TABLES || 'credentials,credential_files,credential_secrets,renewal_tasks,renewal_task_files,change_logs,notifications,import_batches,import_staging_batches,import_staging_rows').split(','),
   masterKeyHash: process.env.BASELINE_MASTER_KEY_HASH || '706dfe3d21d68d950c2256e82e0115dadb702950e9dc43eb522fbc60ab31f8c7',
   bootstrapHash: process.env.BASELINE_BOOTSTRAP_HASH || 'b8a57dc2d0fc959de8ec685b8dfbe794a1550f5a327ebc2ce340643ed4aca113'

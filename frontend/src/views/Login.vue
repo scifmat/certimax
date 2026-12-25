@@ -13,10 +13,10 @@
       <!-- 顶部品牌区 -->
       <div class="cm-login-top">
         <div class="cm-login-logo">
-          <img class="cm-login-mark" src="/logo.png" alt="CertiMax" />
+          <img class="cm-login-mark" :src="brand.resolvedLogo" :alt="brand.nameZh" @error="onLogoError" />
           <div class="cm-login-brand-text">
-            <div class="cm-login-name">CertiMax</div>
-            <div class="cm-login-sub">企业凭证台账管理系统</div>
+            <div class="cm-login-name" :title="brand.nameEn">{{ brand.nameEn }}</div>
+            <div class="cm-login-sub" :title="brand.nameZh">{{ brand.nameZh }}</div>
           </div>
         </div>
         <span class="cm-login-version" :title="`版本 ${displayVersion()}`">
@@ -67,7 +67,7 @@
 
       <!-- 底部版权区 -->
       <div class="cm-login-foot">
-        <span>© {{ currentYear }} CertiMax Contributors</span>
+        <span>© {{ currentYear }} {{ brand.nameEn }} Contributors</span>
         <span class="cm-login-foot-sep">·</span>
         <span>MIT License</span>
         <span class="cm-login-foot-sep">·</span>
@@ -115,7 +115,7 @@
             系统首次启动时会自动创建超级管理员，初始账号与随机密码在服务端生成：<br />
             · 若未设置环境变量，初始密码写入 <code>backend/data/bootstrap/admin-initial-password.txt</code>，并在启动日志提示一次；<br />
             · 首次登录将被强制修改密码，改密成功后初始密码文件自动删除；<br />
-            · 其余账号由系统管理员在"用户管理"中创建。连续输错 5 次密码将锁定 15 分钟。
+            · 其余账号由系统管理员在"系统用户管理"中创建。连续输错 5 次密码将锁定 15 分钟。
           </div>
         </div>
       </div>
@@ -129,6 +129,7 @@ import { InfoFilled, Document, Bell, RefreshRight, Lock } from '@element-plus/ic
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 import { displayVersion } from '@/utils/version'
+import { useBrandStore } from '@/stores/brand'
 
 const session = useSessionStore()
 const isDev = computed(() => import.meta.env.DEV)
@@ -137,7 +138,12 @@ const currentYear = new Date().getFullYear()
 const route = useRoute()
 const router = useRouter()
 
+const brand = useBrandStore()
 const form = ref({ account: '', password: '' })
+function onLogoError(e) {
+  const img = e?.target
+  if (img && img.src !== brand.defaultLogoUrl) img.src = brand.defaultLogoUrl
+}
 const error = ref('')
 const loading = ref(false)
 
@@ -261,8 +267,15 @@ async function submit() {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
+.cm-login-brand-text {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .cm-login-name {
   font-size: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
   letter-spacing: 0.4px;
   line-height: 1.25;
@@ -275,6 +288,8 @@ async function submit() {
   margin-top: 3px;
   letter-spacing: 0.8px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cm-login-version {

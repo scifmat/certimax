@@ -48,7 +48,7 @@
 
         <div class="cm-section-title">权限矩阵</div>
         <el-alert type="info" :closable="false" show-icon style="margin-bottom: 12px"
-          title="系统管理权限仅系统管理员可用；开通敏感信息明文查看请前往「系统管理 → 敏感信息查看权限」页面。" />
+          title="系统管理权限仅系统管理员可用；开通敏感信息明文查看请前往「系统管理 → 敏感信息授权」页面。" />
         <div v-for="g in visibleGroups" :key="g.menu" class="perm-group">
           <div class="perm-group-title">{{ g.menu }}</div>
           <el-checkbox-group v-model="form.permissions" :disabled="formDisabled">
@@ -56,7 +56,7 @@
           </el-checkbox-group>
           <div v-if="specialItem(g)" class="perm-special">
             <el-checkbox :model-value="false" disabled>{{ PERMISSION_LABEL[specialItem(g).code] }}</el-checkbox>
-            <div class="cm-muted cm-small">由「系统管理 → 敏感信息查看权限」页面单独授权（<code>secret:view</code>）；不在角色权限矩阵中修改。</div>
+            <div class="cm-muted cm-small">由「系统管理 → 敏感信息授权」页面单独授权（<code>secret:view</code>）；不在角色权限矩阵中修改。</div>
           </div>
         </div>
 

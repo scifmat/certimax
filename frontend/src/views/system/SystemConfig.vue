@@ -18,7 +18,18 @@
           <div class="cm-muted cm-small">{{ item.description }}</div>
         </div>
         <div class="cfg-control">
-          <el-input v-if="item.type === 'string'" v-model="draft[item.key]" maxlength="60" show-word-limit />
+          <el-input v-if="item.type === 'string'" v-model="draft[item.key]" :maxlength="item.maxLength || 60" show-word-limit />
+          <div v-else-if="item.type === 'brandLogo'" class="cm-brand-logo">
+            <div class="cm-brand-logo-preview">
+              <img :src="brand.resolvedLogo" :alt="brand.nameZh" @error="onLogoError" />
+            </div>
+            <div class="cm-brand-logo-ops">
+              <input ref="logoInputRef" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp" style="display:none" @change="onLogoPick" />
+              <el-button size="small" type="primary" plain :loading="uploadingLogo" @click="logoInputRef && logoInputRef.click()">上传 / 替换 Logo</el-button>
+              <el-button size="small" :disabled="!isCustomLogo" @click="resetLogoDefault">恢复默认</el-button>
+              <div class="cm-muted cm-small">支持 SVG / PNG / JPG / WebP，单文件 ≤ 1MB；保存于数据目录 branding/，随备份一致恢复。</div>
+            </div>
+          </div>
           <el-input-number v-else-if="item.type === 'number'" v-model="draft[item.key]" :min="item.min" :step="1" :precision="0"
             @change="onNumberChange(item)" />
           <el-time-picker v-else-if="item.type === 'time'" v-model="draft[item.key]" value-format="HH:mm" format="HH:mm" :clearable="false" />
@@ -46,16 +57,25 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { configApi } from '@/api/config'
+import { brandApi } from '@/api/branding'
+import { useBrandStore } from '@/stores/brand'
+import { showMessageOnce } from '@/utils/feedback'
 import PageHeader from '@/components/PageHeader.vue'
 
+const route = useRoute()
+const brand = useBrandStore()
 const items = ref([])
 const fixed = ref([])
 const draft = ref({})
 const original = ref({})
 const saving = ref(false)
+const uploadingLogo = ref(false)
+const logoInputRef = ref(null)
 const fieldErrors = ref({})
+const isCustomLogo = computed(() => !!brand.logoVersion && brand.logoVersion !== 'default')
 
 const groups = computed(() => [...new Set(items.value.map((i) => i.group))])
 const itemsByGroup = (g) => items.value.filter((i) => i.group === g)
@@ -63,7 +83,18 @@ const normalize = (v) => Array.isArray(v) ? [...v].sort().join(',') : String(v)
 const isDirty = (item) => normalize(draft.value[item.key]) !== normalize(original.value[item.key])
 const dirtyKeys = computed(() => items.value.filter(isDirty).map((i) => i.key))
 
+function onLogoError(e) {
+  const img = e?.target
+  if (img && img.src !== brand.defaultLogoUrl) img.src = brand.defaultLogoUrl
+}
+
 function rangeError(item, value) {
+  if (item.type === 'string') {
+    const s = String(value ?? '').trim()
+    if (item.minLength && s.length < item.minLength) return `${item.label}不能为空`
+    if (item.maxLength && s.length > item.maxLength) return `${item.label}不能超过 ${item.maxLength} 字符`
+    return ''
+  }
   if (item.min === undefined || item.max === undefined) return ''
   const n = Number(value)
   if (!Number.isInteger(n) || n < item.min || n > item.max) {
@@ -99,17 +130,46 @@ async function saveAll() {
   }
   fieldErrors.value = errors
   const first = Object.values(errors)[0]
-  if (first) { ElMessage.error(first); return }
+  if (first) { showMessageOnce('error', first); return }
   saving.value = true
   try {
-    const changes = dirtyKeys.value.map((key) => ({ key, value: draft.value[key] }))
+    const changes = dirtyKeys.value.map((key) => ({
+      key, value: typeof draft.value[key] === 'string' ? draft.value[key].trim() : draft.value[key]
+    }))
     const result = await configApi.save(changes)
     ElMessage.success(`已保存 ${result.updated} 项配置，变更已写入审计`)
     await loadData()
-  } catch (e) { ElMessage.error(e.message || '保存失败') } finally { saving.value = false }
+    brand.setBrand(await brandApi.get(), route.meta?.title)
+  } catch (e) { showMessageOnce('error', e.message || '保存失败') } finally { saving.value = false }
 }
 
-onMounted(loadData)
+async function onLogoPick(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  uploadingLogo.value = true
+  try {
+    const data = await brandApi.uploadLogo(file)
+    brand.setBrand(data, route.meta?.title)
+    ElMessage.success('Logo 已上传并即时生效')
+    await loadData()
+  } catch (err) { showMessageOnce('error', err.message || 'Logo 上传失败') }
+  finally { uploadingLogo.value = false }
+}
+
+async function resetLogoDefault() {
+  try {
+    const data = await brandApi.resetLogo()
+    brand.setBrand(data, route.meta?.title)
+    ElMessage.success('已恢复默认 Logo')
+    await loadData()
+  } catch (e) { showMessageOnce('error', e.message || '恢复默认 Logo 失败') }
+}
+
+onMounted(() => {
+  loadData()
+  brand.loadBrand(route.meta?.title)
+})
 </script>
 
 <style scoped>
@@ -117,5 +177,9 @@ onMounted(loadData)
 .cfg-row:first-of-type { border-top: none; padding-top: 0; }
 .cfg-name { font-weight: 600; }
 .cfg-control { max-width: 420px; }
+.cm-brand-logo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cm-brand-logo-preview { width: 56px; height: 56px; border: 1px solid #e4e8ef; border-radius: 8px; background: #f7f9fc; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+.cm-brand-logo-preview img { width: 100%; height: 100%; object-fit: contain; }
+.cm-brand-logo-ops { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 @media (max-width: 1100px) { .cfg-row { grid-template-columns: 1fr; } }
 </style>

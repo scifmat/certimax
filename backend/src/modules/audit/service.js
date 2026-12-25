@@ -5,7 +5,7 @@ import { AUDIT_ACTIONS, AUDIT_TARGETS } from '../../config/constants.js'
 import { CONFIG_SPECS } from '../config/constants.js'
 
 const EXPORT_MAX = 10000
-const CONFIG_LABELS = Object.fromEntries(CONFIG_SPECS.map((s) => [s.key, s.label]))
+const CONFIG_LABELS = { siteName: '站点名称（旧配置）', ...Object.fromEntries(CONFIG_SPECS.map((s) => [s.key, s.label])) }
 const localTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'

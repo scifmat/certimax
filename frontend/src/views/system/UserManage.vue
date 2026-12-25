@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="用户管理" subtitle="账号由系统管理员创建与维护，忘记密码由系统管理员重置">
+    <PageHeader title="系统用户管理" subtitle="账号由系统管理员创建与维护，忘记密码由系统管理员重置">
       <template #actions>
         <el-button type="primary" :disabled="!canManage" @click="openCreate"><el-icon><Plus /></el-icon><span>新建用户</span></el-button>
       </template>

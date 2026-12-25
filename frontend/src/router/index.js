@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { useSessionStore, registerSessionClearHook } from '@/stores/session'
+import { useBrandStore } from '@/stores/brand'
 import { showMessageOnce } from '@/utils/feedback'
 import AppLayout from '@/layouts/AppLayout.vue'
 
@@ -11,13 +12,13 @@ const ALL_ROUTES = [
   { path: 'renewals', name: 'renewals', component: () => import('@/views/renewals/RenewalList.vue'), meta: { title: '续期任务', permission: 'renewal:view', menu: true, icon: 'RefreshRight' } },
   { path: 'notifications', name: 'notifications', component: () => import('@/views/notifications/NotificationCenter.vue'), meta: { title: '通知中心', permission: 'notification:view', menu: true, icon: 'Bell' } },
   { path: 'import-export', name: 'import-export', component: () => import('@/views/import-export/ImportExport.vue'), meta: { title: '导入导出', anyPermission: ['credential:import', 'credential:export'], menu: true, icon: 'Switch' } },
-  { path: 'system/users', name: 'system-users', component: () => import('@/views/system/UserManage.vue'), meta: { title: '用户管理', permission: 'user:manage', system: true } },
-  { path: 'system/departments', name: 'system-departments', component: () => import('@/views/system/DepartmentManage.vue'), meta: { title: '部门树管理', permission: 'dept:manage', system: true } },
+  { path: 'system/users', name: 'system-users', component: () => import('@/views/system/UserManage.vue'), meta: { title: '系统用户管理', permission: 'user:manage', system: true } },
+  { path: 'system/departments', name: 'system-departments', component: () => import('@/views/system/DepartmentManage.vue'), meta: { title: '部门信息配置', permission: 'dept:manage', system: true } },
   { path: 'system/roles', name: 'system-roles', component: () => import('@/views/system/RoleManage.vue'), meta: { title: '角色权限配置', permission: 'role:manage', system: true } },
   { path: 'system/alert-rules', name: 'system-alert-rules', component: () => import('@/views/system/AlertRules.vue'), meta: { title: '预警规则配置', permission: 'alert:manage', system: true } },
-  { path: 'system/secret-grants', name: 'system-secret-grants', component: () => import('@/views/system/SecretGrant.vue'), meta: { title: '敏感信息查看权限', permission: 'secret:grant', system: true } },
-  { path: 'system/audit-logs', name: 'system-audit-logs', component: () => import('@/views/system/AuditLogs.vue'), meta: { title: '审计日志', permission: 'audit:view', system: true } },
-  { path: 'system/backups', name: 'system-backups', component: () => import('@/views/system/BackupManage.vue'), meta: { title: '备份管理', permission: 'backup:manage', system: true } },
+  { path: 'system/secret-grants', name: 'system-secret-grants', component: () => import('@/views/system/SecretGrant.vue'), meta: { title: '敏感信息授权', permission: 'secret:grant', system: true } },
+  { path: 'system/audit-logs', name: 'system-audit-logs', component: () => import('@/views/system/AuditLogs.vue'), meta: { title: '审计日志查看', permission: 'audit:view', system: true } },
+  { path: 'system/backups', name: 'system-backups', component: () => import('@/views/system/BackupManage.vue'), meta: { title: '数据备份管理', permission: 'backup:manage', system: true } },
   { path: 'system/configs', name: 'system-configs', component: () => import('@/views/system/SystemConfig.vue'), meta: { title: '系统基础配置', permission: 'config:manage', system: true } }
 ]
 
@@ -125,7 +126,8 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} · 企业凭证台账管理系统` : '企业凭证台账管理系统'
+  // 统一由品牌状态维护 document.title：页面名 · 英文名 · 中文名
+  useBrandStore().applyTitle(to.meta.title)
 })
 
 export default router

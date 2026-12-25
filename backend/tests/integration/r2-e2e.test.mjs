@@ -101,7 +101,7 @@ try {
   await goto('#/system/configs')
   await page.waitForTimeout(1000)
   const cfgText = await txt('.cm-content')
-  ck('R2-20 配置页展示用途说明', /显示在登录页与页面标题/.test(cfgText), cfgText.slice(0, 120))
+  ck('R2-20 配置页展示用途说明', /显示在侧边栏、登录页与浏览器标题/.test(cfgText), cfgText.slice(0, 120))
 
   // 无控制台错误
   ck('E2E 全程无控制台错误', errors.length === 0, errors.slice(0, 3).join(' | '))

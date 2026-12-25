@@ -25,6 +25,7 @@ async function backupCurrentData(tag) {
     archive.pipe(output)
     if (fs.existsSync(config.dbPath)) archive.file(config.dbPath, { name: 'certimax.db' })
     if (fs.existsSync(config.uploadsDir)) archive.directory(config.uploadsDir, 'uploads')
+    if (fs.existsSync(config.brandingDir)) archive.directory(config.brandingDir, 'branding')
     archive.finalize()
   })
   return file
@@ -114,6 +115,17 @@ async function main() {
       // 附件复制失败：回滚 uploads
       if (fs.existsSync(oldUploads) && !fs.existsSync(config.uploadsDir)) fs.renameSync(oldUploads, config.uploadsDir)
       fail(`恢复附件失败：${e.message}`)
+    }
+  }
+  // 品牌 Logo 与数据库同属 data/，随备份一致恢复
+  if (fs.existsSync(path.join(tmpRoot, 'branding'))) {
+    const oldBranding = path.join(tmpRoot, 'previous-branding')
+    if (fs.existsSync(config.brandingDir)) fs.renameSync(config.brandingDir, oldBranding)
+    try {
+      copyDirRobust(path.join(tmpRoot, 'branding'), config.brandingDir)
+    } catch (e) {
+      if (fs.existsSync(oldBranding) && !fs.existsSync(config.brandingDir)) fs.renameSync(oldBranding, config.brandingDir)
+      fail(`恢复品牌 Logo 目录失败：${e.message}`)
     }
   }
   console.log('[restore] 数据库与附件已替换，主密钥未改动')

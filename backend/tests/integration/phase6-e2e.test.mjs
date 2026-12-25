@@ -69,7 +69,7 @@ try {
   const cfgText = await txt('.cm-content')
   ck('配置页显示可编辑项与固定项', cfgText.includes('单文件上传上限') && cfgText.includes('固定参数'))
   const inputsCfg = page.locator('.el-input input')
-  const siteInput = page.locator('.cfg-row').filter({ hasText: '站点名称' }).locator('input').first()
+  const siteInput = page.locator('.cfg-row').filter({ hasText: '站点中文名称' }).locator('input').first()
   const oldValue = await siteInput.inputValue()
   await siteInput.fill(oldValue + ' E2E')
   await page.waitForTimeout(300)

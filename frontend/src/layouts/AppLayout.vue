@@ -3,12 +3,12 @@
     <!-- 左侧导航 -->
     <aside class="cm-sidebar">
       <div class="cm-logo">
-        <img class="cm-logo-mark" src="/logo.png" alt="企业凭证台账管理系统" />
+        <img class="cm-logo-mark" :src="brand.resolvedLogo" :alt="brand.nameZh" @error="onLogoError" />
         <div class="cm-logo-text">
           <div class="cm-logo-brand">
-            <span class="cm-logo-name">CertiMax</span>
+            <span class="cm-logo-name" :title="brand.nameEn">{{ brand.nameEn }}</span>
           </div>
-          <div class="cm-logo-sub">企业凭证台账管理系统</div>
+          <div class="cm-logo-sub" :title="brand.nameZh">{{ brand.nameZh }}</div>
         </div>
       </div>
 
@@ -160,12 +160,18 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { HomeFilled, Document, RefreshRight, Bell, Switch, Setting, Search, ArrowDown } from '@element-plus/icons-vue'
 import { useSessionStore } from '@/stores/session'
+import { useBrandStore } from '@/stores/brand'
 import { notificationsApi } from '@/api/notifications'
 import { formatDateTime } from '@/utils/date'
 import { validatePassword } from '@/utils/password-rules'
 import StatusTag from '@/components/StatusTag.vue'
 
 const session = useSessionStore() // 真实会话：用户、权限、退出；401 由全局拦截器处理
+const brand = useBrandStore()
+function onLogoError(e) {
+  const img = e?.target
+  if (img && img.src !== brand.defaultLogoUrl) img.src = brand.defaultLogoUrl
+}
 const route = useRoute()
 const router = useRouter()
 
@@ -188,13 +194,13 @@ const menus = computed(() =>
 
 const systemMenus = computed(() =>
   [
-    { path: '/system/users', label: '用户管理', perm: 'user:manage' },
-    { path: '/system/departments', label: '部门树管理', perm: 'dept:manage' },
+    { path: '/system/users', label: '系统用户管理', perm: 'user:manage' },
+    { path: '/system/departments', label: '部门信息配置', perm: 'dept:manage' },
     { path: '/system/roles', label: '角色权限配置', perm: 'role:manage' },
     { path: '/system/alert-rules', label: '预警规则配置', perm: 'alert:manage' },
-    { path: '/system/secret-grants', label: '敏感信息查看权限', perm: 'secret:grant' },
-    { path: '/system/audit-logs', label: '审计日志', perm: 'audit:view' },
-    { path: '/system/backups', label: '备份管理', perm: 'backup:manage' },
+    { path: '/system/secret-grants', label: '敏感信息授权', perm: 'secret:grant' },
+    { path: '/system/audit-logs', label: '审计日志查看', perm: 'audit:view' },
+    { path: '/system/backups', label: '数据备份管理', perm: 'backup:manage' },
     { path: '/system/configs', label: '系统基础配置', perm: 'config:manage' }
   ].filter((m) => session.isSysAdmin && allow(m.perm))
 )
@@ -356,11 +362,18 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
 }
 
+.cm-logo-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
 .cm-logo-brand {
   display: flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .cm-logo-name {
@@ -369,6 +382,8 @@ onBeforeUnmount(() => {
   color: #fff;
   letter-spacing: 0.2px;
   line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cm-logo-sub {
@@ -376,6 +391,8 @@ onBeforeUnmount(() => {
   color: #8fa0ba;
   margin-top: 5px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cm-menu-wrap {

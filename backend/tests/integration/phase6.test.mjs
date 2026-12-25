@@ -64,7 +64,7 @@ async function run() {
   ck('配置接口返回可编辑项与固定项', (cfg.items || []).length >= 11 && (cfg.fixed || []).length >= 4)
   ck('上传上限区间校验', (await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'uploadMaxSizeMb', value: 999 }] } })).status === 422)
   ck('非法文件类型校验', (await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'allowedFileTypes', value: ['exe'] }] } })).status === 422)
-  const saved = await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'backupKeepCount', value: 2 }, { key: 'siteName', value: 'CertiMax 阶段6测试' }] } })
+  const saved = await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'backupKeepCount', value: 2 }, { key: 'siteNameZh', value: 'CertiMax 阶段6测试' }] } })
   ck('配置保存成功', saved.status === 200 && saved.data.updated === 2, JSON.stringify(saved.data))
   ck('配置变更写审计', !!db.prepare("SELECT 1 FROM audit_logs WHERE action='CONFIG_UPDATE' AND detail_json LIKE '%backupKeepCount%'").get())
 

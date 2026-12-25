@@ -44,6 +44,7 @@ function zipSnapshot(snapshot, zipPath, manifest) {
     archive.pipe(output)
     archive.append(fs.createReadStream(snapshot), { name: 'certimax.db' })
     if (fs.existsSync(config.uploadsDir)) archive.directory(config.uploadsDir, 'uploads')
+    if (fs.existsSync(config.brandingDir)) archive.directory(config.brandingDir, 'branding')
     archive.append(JSON.stringify(manifest, null, 2), { name: 'manifest.json' })
     archive.finalize()
   })
@@ -74,7 +75,7 @@ export async function createBackup({ triggerType = 'manual', user = null } = {})
     dbSnapshot(snapshot)
     const manifest = {
       product: 'CertiMax', createdAt: nowISO(), includesMasterKey: false,
-      items: ['certimax.db', 'uploads/'], nodeVersion: process.version, schemaVersion: '007'
+      items: ['certimax.db', 'uploads/', 'branding/'], nodeVersion: process.version, schemaVersion: '009'
     }
     await zipSnapshot(snapshot, tmpZip, manifest)
     if (encrypted) {

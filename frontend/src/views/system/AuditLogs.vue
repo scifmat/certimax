@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="审计日志" subtitle="系统级操作留痕：操作人、操作类型、操作对象、结果、详情、IP、时间">
+    <PageHeader title="审计日志查看" subtitle="系统级操作留痕：操作人、操作类型、操作对象、结果、详情、IP、时间">
       <template #actions>
         <el-button type="primary" @click="exportLogs"><el-icon><Download /></el-icon><span>导出</span></el-button>
       </template>

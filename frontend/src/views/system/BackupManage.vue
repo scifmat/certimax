@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="备份管理" subtitle="数据库在线快照与附件目录一致性备份；恢复请使用命令行脚本">
+    <PageHeader title="数据备份管理" subtitle="数据库在线快照与附件目录一致性备份；恢复请使用命令行脚本">
       <template #actions>
         <el-button type="primary" :loading="creating" @click="createBackup"><el-icon><Plus /></el-icon><span>立即备份</span></el-button>
       </template>

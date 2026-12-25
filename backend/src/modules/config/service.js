@@ -58,6 +58,13 @@ function normalizeAndValidate(spec, raw) {
     return { value: String(raw), display: String(raw) }
   }
   const s = String(raw ?? '').trim()
+  if (spec.type === 'brandLogo') {
+    // Logo 相对标识可为空（恢复默认）；长度与字符白名单防止路径穿越
+    if (s.length > 200 || (s && !/^branding\/[A-Za-z0-9._-]+$/.test(s))) {
+      throw Err.validation(`${spec.label} 标识非法`)
+    }
+    return { value: s, display: s || '默认 Logo' }
+  }
   if (!s || s.length > (spec.maxLength || 200)) throw Err.validation(`${spec.label} 长度应在 1–${spec.maxLength || 200} 之间`)
   return { value: s, display: s }
 }

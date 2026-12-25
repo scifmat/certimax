@@ -8,6 +8,7 @@ import App from './App.vue'
 import router from './router'
 import { setAuthHandlers } from './utils/request'
 import { useSessionStore } from './stores/session'
+import { useBrandStore } from './stores/brand'
 import { showMessageOnce } from './utils/feedback'
 import './styles/index.css'
 
@@ -37,5 +38,8 @@ setAuthHandlers({
     if (router.currentRoute.value.name !== 'change-password') router.replace({ name: 'change-password' })
   }
 })
+
+// 登录前拉取公开品牌信息（失败回退默认），再挂载应用，确保登录页与 title/favicon 同步
+useBrandStore(pinia).loadBrand(router.currentRoute.value?.meta?.title)
 
 app.mount('#app')

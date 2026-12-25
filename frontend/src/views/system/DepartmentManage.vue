@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="部门树管理" subtitle="公司 → 部门 → 子部门的多级结构，部门的新增、修改、删除均写审计日志">
+    <PageHeader title="部门信息配置" subtitle="公司 → 部门 → 子部门的多级结构，部门的新增、修改、删除均写审计日志">
       <template #actions>
         <el-button :disabled="!canManage" @click="openCreate(null)">新增顶级部门</el-button>
         <el-button type="primary" :disabled="!canManage || !selectedId" @click="openCreate(selectedId)">新增子部门</el-button>

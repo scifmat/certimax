@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="敏感信息查看权限" subtitle="平台账号密码、CA PIN 等敏感信息默认脱敏，查看明文按授权策略控制并全程审计">
+    <PageHeader title="敏感信息授权" subtitle="平台账号密码、CA PIN 等敏感信息默认脱敏，查看明文按授权策略控制并全程审计">
       <template #actions>
         <el-button type="primary" @click="openUserGrant">新增补充授权</el-button>
       </template>
