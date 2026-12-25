@@ -50,6 +50,9 @@ request.interceptors.response.use(
       const details = body?.data
       const first = Array.isArray(details) ? details[0]?.message : null
       showMessageOnce('error', first || message || '字段校验失败')
+    } else if (status === 409) {
+      // 业务冲突（如缺证据、重复创建续期任务）必须有明确可读提示
+      showMessageOnce('error', message || '操作冲突，请刷新后重试')
     } else if (status === 500) {
       showMessageOnce('error', '服务内部错误')
     } else if (status !== 401 && status !== 403) {

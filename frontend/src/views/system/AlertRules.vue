@@ -88,7 +88,7 @@
         :title="`校验未通过：${validationError}`"
       />
       <div v-else class="cm-muted cm-small" style="margin-top: 12px">
-        校验通过。规则要求：各级提前天数必须严格递减（如 60 &gt; 30 &gt; 14 &gt; 7）；至少保留一个启用级别；每个启用级别至少一个通知对象；「已过期」的触发条件固定不可改。
+        校验通过。规则要求：级别顺序与提前天数满足「提醒 &gt; 关注 &gt; 警告 &gt; 紧急」（如 60 &gt; 30 &gt; 14 &gt; 7）；至少保留一个启用级别；每个启用级别至少一个通知对象；「已过期」的触发条件固定不可改。
       </div>
     </div>
 
@@ -99,9 +99,10 @@
         <el-form-item label="复核提醒提前天数">
           <div class="cfg-cell">
             <el-input-number v-model="reviewDaysBefore" :min="1" :step="1" :precision="0" :disabled="!canManage" />
-            <span class="cm-muted cm-small">
+            <span :class="reviewDaysError ? 'cm-danger-text cm-small' : 'cm-muted cm-small'">
               取值区间 {{ CONFIG_RANGES.reviewDaysBefore.min }}–{{ CONFIG_RANGES.reviewDaysBefore.max }} 天
             </span>
+            <span v-if="reviewDaysError" class="cm-danger-text cm-small">{{ reviewDaysError }}</span>
             <el-button size="small" :disabled="!canManage" @click="saveOther('reviewDaysBefore', reviewDaysBefore)">
               保存
             </el-button>
@@ -132,7 +133,7 @@
       <div class="cm-toolbar">
         <div class="cm-section-title" style="margin: 0">预警计算</div>
         <div class="cm-toolbar-right">
-          <el-button type="primary" :disabled="!canManage" @click="runJob">立即执行预警计算</el-button>
+          <el-button type="primary" :disabled="!canManage" :loading="runningJob" @click="runJob">立即执行预警计算</el-button>
         </div>
       </div>
       <div class="cm-muted cm-small" style="margin: 8px 0">
@@ -210,9 +211,11 @@ const reviewDaysBefore = ref(30)
 const alertJobTime = ref('08:00')
 const jobRuns = ref([])
 const jobResult = ref({ visible: false, summary: null })
+const runningJob = ref(false)
 
-function loadDraft() {
-  alertsApi.config().then((cfg) => {
+async function loadDraft() {
+  try {
+    const cfg = await alertsApi.config()
     draft.value = (cfg.rules || []).slice().sort((a, b) => a.sort_order - b.sort_order).map((r) => ({
       level: r.level,
       daysBefore: r.days_before,
@@ -224,7 +227,7 @@ function loadDraft() {
     reviewDaysBefore.value = cfg.reviewDaysBefore || 30
     alertJobTime.value = cfg.alertJobTime || '08:00'
     jobRuns.value = (cfg.recentRuns || []).map((r) => ({ ...r, jobName: r.job_name, startedAt: r.started_at, finishedAt: r.finished_at, status: r.status, summary: safeParse(r.summary_json), errorMessage: r.error_message }))
-  }).catch(() => {})
+  } catch { /* 加载失败保留原值 */ }
 }
 function safeParse(s) { try { return JSON.parse(s || '{}') } catch { return {} } }
 
@@ -241,12 +244,27 @@ const normalized = computed(() => draft.value.map((r) => ({
   enabled: r.level === 'EXPIRED' ? true : !!r.enabled
 })))
 
+const reviewDaysError = computed(() => {
+  const v = Number(reviewDaysBefore.value)
+  const { min, max } = CONFIG_RANGES.reviewDaysBefore
+  if (!Number.isInteger(v) || v < min || v > max) return `复核提醒提前天数须为 ${min}–${max} 之间的整数，当前 ${reviewDaysBefore.value} 超出范围`
+  return ''
+})
+
 const validationError = computed(() => {
   const enabled = normalized.value.filter((r) => r.enabled)
   if (!enabled.length) return '至少保留一个启用级别'
   for (const r of enabled) if (!r.notify_roles.length) return `${LEVELS[r.level] || r.level} 至少选择一个通知对象`
-  const normal = normalized.value.filter((r) => r.level !== 'EXPIRED').sort((a, b) => b.days_before - a.days_before)
-  for (let i = 1; i < normal.length; i++) if (normal[i].days_before >= normal[i - 1].days_before) return '各级提前天数必须严格递减'
+  // 按级别顺序校验（提醒 > 关注 > 警告 > 紧急），避免级别语义倒置
+  const order = ['REMIND', 'ATTENTION', 'WARNING', 'URGENT']
+  const normal = order.map((level) => normalized.value.find((r) => r.level === level))
+  if (normal.some((r) => !r)) return '须完整配置提醒、关注、警告、紧急四个级别'
+  for (let i = 1; i < normal.length; i++) {
+    if (normal[i].days_before >= normal[i - 1].days_before) {
+      return `级别顺序与提前天数须满足：提醒 > 关注 > 警告 > 紧急（如 60 > 30 > 14 > 7），当前 ${LEVELS[normal[i - 1].level]} ${normal[i - 1].days_before} 天不大于 ${LEVELS[normal[i].level]} ${normal[i].days_before} 天`
+    }
+  }
+  if (reviewDaysError.value) return reviewDaysError.value
   return ''
 })
 
@@ -255,7 +273,7 @@ async function saveRules() {
   try {
     await alertsApi.saveRules({ rules: normalized.value, reviewDaysBefore: Number(reviewDaysBefore.value), alertJobTime: alertJobTime.value })
     ElMessage.success('预警规则已保存，变更已写入审计日志')
-    loadDraft()
+    await loadDraft()
   } catch (e) { ElMessage.error(e.message || '保存失败') }
 }
 
@@ -265,20 +283,37 @@ function configMeta(key) {
   return ''
 }
 async function saveOther(key, value) {
+  if (key === 'reviewDaysBefore' && reviewDaysError.value) { ElMessage.error(reviewDaysError.value); return }
   try {
     await alertsApi.saveRules({ rules: normalized.value, reviewDaysBefore: Number(reviewDaysBefore.value), alertJobTime: alertJobTime.value })
     ElMessage.success('配置已保存')
-    loadDraft()
+    await loadDraft()
   } catch (e) { ElMessage.error(e.message || '保存失败') }
 }
 
 async function runJob() {
+  if (runningJob.value) return
+  runningJob.value = true
   try {
     const result = await alertsApi.run()
-    if (result.skipped) { ElMessage.warning(result.reason || '任务正在执行中'); return }
+    // 注意：成功结果中的 skipped 是“跳过的凭证数量”，只有锁重入时才返回布尔 true
+    if (result.skipped === true) { ElMessage.warning(result.reason || '任务正在执行中'); return }
+    if (result.error) {
+      ElMessage.error('预警计算失败：' + result.error)
+      await refreshRuns()
+      return
+    }
+    const summary = `预警计算已完成：扫描 ${result.scanned ?? 0} · 生成 ${result.generated ?? 0} · 跳过 ${result.skipped ?? 0} · 失败 ${(result.failures || []).length}`
+    ElMessage.success(summary)
     jobResult.value = { visible: true, summary: result }
-    loadDraft()
-  } catch (e) { ElMessage.error(e.message || '执行失败') }
+    await refreshRuns()
+  } catch (e) { ElMessage.error(e.message || '执行失败') } finally { runningJob.value = false }
+}
+async function refreshRuns() {
+  try {
+    const runs = await alertsApi.runs()
+    jobRuns.value = (runs || []).map((r) => ({ ...r, jobName: r.job_name, startedAt: r.started_at, finishedAt: r.finished_at, status: r.status, summary: safeParse(r.summary_json), errorMessage: r.error_message }))
+  } catch { /* 保留上次列表 */ }
 }
 function summaryText(s) {
   if (!s) return '—'

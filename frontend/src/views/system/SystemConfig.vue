@@ -19,12 +19,16 @@
         </div>
         <div class="cfg-control">
           <el-input v-if="item.type === 'string'" v-model="draft[item.key]" maxlength="60" show-word-limit />
-          <el-input-number v-else-if="item.type === 'number'" v-model="draft[item.key]" :min="item.min" :max="item.max" :step="1" :precision="0" />
+          <el-input-number v-else-if="item.type === 'number'" v-model="draft[item.key]" :min="item.min" :step="1" :precision="0"
+            @change="onNumberChange(item)" />
           <el-time-picker v-else-if="item.type === 'time'" v-model="draft[item.key]" value-format="HH:mm" format="HH:mm" :clearable="false" />
           <el-checkbox-group v-else-if="item.type === 'array'" v-model="draft[item.key]">
             <el-checkbox v-for="opt in item.allowed" :key="opt" :value="opt">{{ opt.toUpperCase() }}</el-checkbox>
           </el-checkbox-group>
-          <div v-if="item.min !== undefined" class="cm-muted cm-small">取值区间：{{ item.min }}–{{ item.max }}</div>
+          <div v-if="item.min !== undefined" :class="fieldErrors[item.key] ? 'cm-danger-text cm-small' : 'cm-muted cm-small'">
+            取值区间：{{ item.min }}–{{ item.max }}
+          </div>
+          <div v-if="fieldErrors[item.key]" class="cm-danger-text cm-small">{{ fieldErrors[item.key] }}</div>
         </div>
       </div>
     </div>
@@ -51,6 +55,7 @@ const fixed = ref([])
 const draft = ref({})
 const original = ref({})
 const saving = ref(false)
+const fieldErrors = ref({})
 
 const groups = computed(() => [...new Set(items.value.map((i) => i.group))])
 const itemsByGroup = (g) => items.value.filter((i) => i.group === g)
@@ -58,6 +63,19 @@ const normalize = (v) => Array.isArray(v) ? [...v].sort().join(',') : String(v)
 const isDirty = (item) => normalize(draft.value[item.key]) !== normalize(original.value[item.key])
 const dirtyKeys = computed(() => items.value.filter(isDirty).map((i) => i.key))
 
+function rangeError(item, value) {
+  if (item.min === undefined || item.max === undefined) return ''
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < item.min || n > item.max) {
+    return `${item.label} 必须为 ${item.min}–${item.max} 之间的整数，当前 ${value} 超出范围`
+  }
+  return ''
+}
+function onNumberChange(item) {
+  const err = rangeError(item, draft.value[item.key])
+  fieldErrors.value = { ...fieldErrors.value, [item.key]: err }
+  if (err) ElMessage.warning(err)
+}
 function applyData(data) {
   items.value = data.items || []
   fixed.value = data.fixed || []
@@ -65,6 +83,7 @@ function applyData(data) {
   for (const item of items.value) d[item.key] = Array.isArray(item.value) ? [...item.value] : item.value
   draft.value = d
   original.value = JSON.parse(JSON.stringify(d))
+  fieldErrors.value = {}
 }
 
 async function loadData() {
@@ -73,6 +92,14 @@ async function loadData() {
 
 async function saveAll() {
   if (!dirtyKeys.value.length) return
+  const errors = {}
+  for (const item of items.value) {
+    const err = rangeError(item, draft.value[item.key])
+    if (err) errors[item.key] = err
+  }
+  fieldErrors.value = errors
+  const first = Object.values(errors)[0]
+  if (first) { ElMessage.error(first); return }
   saving.value = true
   try {
     const changes = dirtyKeys.value.map((key) => ({ key, value: draft.value[key] }))

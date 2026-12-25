@@ -125,7 +125,7 @@ sudo cp backend/scripts/deploy/certimax.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now certimax
 
-# 7. 健康检查
+# 7. 健康检查（公共接口仅返回 status/time，详细健康需管理员登录访问 /api/health/detail）
 curl -fsS http://127.0.0.1:3000/api/health
 ```
 

@@ -19,7 +19,12 @@ const grantSchema = z.object({
     type: z.enum(['ROLE', 'USER']),
     targetId: z.number().int().positive(),
     grant: z.boolean(),
-    reason: z.string().min(1, '请填写授权原因').max(200)
+    reason: z.string().min(1, '请填写原因').max(200)
+  }).superRefine((v, ctx) => {
+    const reason = String(v.reason || '').trim()
+    if (!reason) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: v.grant ? '请填写授权原因' : '请填写取消授权原因' })
+    }
   })
 })
 
@@ -33,7 +38,8 @@ router.get('/', (req, res) => {
 
 router.post('/', validate(grantSchema), (req, res) => {
   const db = getDb()
-  const { type, targetId, grant, reason } = req.body
+  const { type, targetId, grant } = req.body
+  const reason = String(req.body.reason || '').trim()
   if (type === 'ROLE') {
     const role = db.prepare('SELECT id, code, is_locked, name FROM roles WHERE id = ?').get(targetId)
     if (!role) throw Err.notFound('角色不存在')

@@ -137,7 +137,7 @@ runner 场景 13–14（`npm run test:phase6` 或 `npm run test:all`）：
 
 **交付库基线更新为 007**：新增 `backups` 表并补齐 `system_configs` 种子（幂等）；`delivery-check.mjs` 已含 007。测试前后交付库校验通过，10 张业务表 0 行，两哈希不变。
 
-**静态部署验证**：本机无 systemd-analyze/nginx，按 `docs/部署与运维指南.md` 在 Ubuntu 用 `systemd-analyze verify certimax.service` 与 `nginx -t` 验证；模板已人工核对关键指令。生产模式烟测用 `NODE_ENV=production CERTIMAX_DATA_DIR=<临时目录> PORT=3100`，`/api/health` 返回数据库/磁盘/任务字段，登录 Set-Cookie 含 Secure。
+**静态部署验证**：本机无 systemd-analyze/nginx，按 `docs/部署与运维指南.md` 在 Ubuntu 用 `systemd-analyze verify certimax.service` 与 `nginx -t` 验证；模板已人工核对关键指令。生产模式烟测用 `NODE_ENV=production CERTIMAX_DATA_DIR=<临时目录> PORT=3100`，`/api/health` 仅返回 `status/time`，管理员登录后的 `/api/health/detail` 返回数据库/磁盘/任务字段，登录 Set-Cookie 含 Secure。
 
 ## 第二轮测试修复回归（R2 报告，本轮）
 

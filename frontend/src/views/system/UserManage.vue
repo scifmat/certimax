@@ -279,10 +279,11 @@ async function submitEdit() {
 // ---------- 重置密码 ----------
 const pwdResult = ref({ visible: false, account: '', name: '', temp: '' })
 async function confirmReset(row) {
-  try { await ElMessageBox.confirm(`将为「${row.name}（${row.account}）」生成临时密码，全部会话立即失效。`, '重置密码', { type: 'warning' }) } catch { return }
+  try { await ElMessageBox.confirm(`将为「${row.name}（${row.account}）」生成临时密码，全部会话立即失效；若账号处于锁定中，将同时清空失败计数并立即解锁。`, '重置密码', { type: 'warning' }) } catch { return }
   try {
     const data = await usersApi.resetPassword(row.id)
     pwdResult.value = { visible: true, account: row.account, name: row.name, temp: data.tempPassword }
+    await loadData()
   } catch (e) { ElMessage.error(e.message || '重置失败') }
 }
 async function copyTempPassword() {

@@ -2,6 +2,13 @@
   <el-dialog :model-value="visible" title="新建续期任务" width="580px" destroy-on-close
     @update:model-value="$emit('update:visible', $event)">
     <el-alert v-if="metaError" type="error" :closable="false" show-icon style="margin-bottom:12px" :title="metaError" />
+    <el-alert v-if="conflictError" type="error" :closable="false" show-icon style="margin-bottom:12px" :title="conflictError">
+      <div v-if="conflictTaskIds.length" style="margin-top:6px">
+        <el-button v-for="tid in conflictTaskIds" :key="tid" link type="primary" size="small" @click="goTask(tid)">
+          查看已有任务 #{{ tid }}
+        </el-button>
+      </div>
+    </el-alert>
     <el-form ref="formRef" :model="form" :rules="rules" label-width="116px" v-loading="loading">
       <el-form-item label="关联凭证" prop="credentialId">
         <el-select v-model="form.credentialId" filterable placeholder="请选择凭证" style="width: 100%" @change="onCredentialChange">
@@ -34,24 +41,27 @@
     </el-form>
     <template #footer>
       <el-button @click="$emit('update:visible', false)">取消</el-button>
-      <el-button type="primary" :disabled="!credentialOptions.length" :loading="submitting" @click="submit">创建任务</el-button>
+      <el-button type="primary" :disabled="!credentialOptions.length && !props.presetCredentialId" :loading="submitting" @click="submit">创建任务</el-button>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { renewalsApi } from '@/api/renewals'
+import { credentialsApi } from '@/api/credentials'
 import { refApi } from '@/api/ref'
 import { CATEGORY_LABEL, TRIGGER_TYPES } from '@/utils/constants'
-import { todayLocal } from '@/utils/date'
+import { todayLocal, addDays } from '@/utils/date'
 import { formatUserName } from '@/utils/user-format'
 
 const props = defineProps({ visible: { type: Boolean, default: false }, presetCredentialId: { type: Number, default: null } })
 const emit = defineEmits(['update:visible', 'created'])
 const session = useSessionStore()
+const router = useRouter()
 
 const formRef = ref(null)
 const form = ref({ credentialId: '', triggerType: 'MANUAL', assigneeUserId: '', dueDate: '' })
@@ -60,6 +70,17 @@ const users = ref([])
 const loading = ref(false)
 const submitting = ref(false)
 const metaError = ref('')
+const conflictError = ref('')
+const conflictTaskIds = ref([])
+function goTask(id) {
+  emit('update:visible', false)
+  router.push({ path: '/renewals', query: { taskId: String(id) } })
+}
+function parseTaskIds(e) {
+  const fromDetails = Array.isArray(e?.details?.openTaskIds) ? e.details.openTaskIds.map(Number) : []
+  const fromMessage = [...String(e?.message || '').matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
+  return [...new Set([...fromDetails, ...fromMessage])].filter((n) => Number.isInteger(n) && n > 0)
+}
 const triggerOptions = Object.entries(TRIGGER_TYPES).map(([value, label]) => ({ value, label }))
 const credentialOptions = credentials
 const assigneeOptions = computed(() => users.value.filter((u) => u.status === 'ENABLED')
@@ -102,12 +123,33 @@ async function loadOptions() {
 }
 
 async function resetForm() {
+  conflictError.value = ''
+  conflictTaskIds.value = []
   form.value = {
     credentialId: props.presetCredentialId || '', triggerType: 'MANUAL',
     assigneeUserId: session.user?.id || '', dueDate: ''
   }
   await loadOptions()
   if (props.presetCredentialId) onCredentialChange(props.presetCredentialId)
+  // 预置凭证若已有未关闭任务（不在可创建列表中），给出默认日期并直接提示任务号与跳转入口
+  if (props.presetCredentialId && !credentials.value.some((c) => c.id === props.presetCredentialId)) {
+    const today = todayLocal()
+    try {
+      const c = await credentialsApi.get(props.presetCredentialId)
+      const candidates = [addDays(today, 30)]
+      if (!c.is_long_term && c.expiry_date) candidates.push(addDays(c.expiry_date, -7))
+      const pick = candidates.sort()[0]
+      form.value.dueDate = pick < today ? today : pick
+    } catch { form.value.dueDate = today }
+    try {
+      const existing = await renewalsApi.list({ credentialId: props.presetCredentialId, pageSize: 100 })
+      const ids = (existing.items || []).filter((t) => ['PENDING', 'IN_PROGRESS', 'PENDING_VERIFY'].includes(t.status)).map((t) => t.id)
+      if (ids.length) {
+        conflictTaskIds.value = ids
+        conflictError.value = `该凭证已有未关闭续期任务 ${ids.map((id) => '#' + id).join('、')}，请先办结或取消后再创建`
+      }
+    } catch { /* 409 时会在提交时展示 */ }
+  }
   await nextTick()
   if (formRef.value) formRef.value.clearValidate()
 }
@@ -115,7 +157,9 @@ async function resetForm() {
 watch(() => props.visible, (v) => { if (v) resetForm() })
 
 async function submit() {
-  if (!formRef.value) return
+  if (!formRef.value || submitting.value) return
+  conflictError.value = ''
+  conflictTaskIds.value = []
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
   submitting.value = true
@@ -124,7 +168,11 @@ async function submit() {
     ElMessage.success('续期任务已创建，已通知经办人')
     emit('created')
   } catch (e) {
-    ElMessage.error(e.message || '创建失败')
+    if (e?.status === 409) {
+      conflictError.value = e.message || '该凭证已有未关闭续期任务，请先办结或取消后再创建'
+      conflictTaskIds.value = parseTaskIds(e)
+      ElMessage.error(conflictError.value)
+    } else ElMessage.error(e.message || '创建失败')
   } finally {
     submitting.value = false
   }

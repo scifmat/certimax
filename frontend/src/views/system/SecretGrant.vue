@@ -71,7 +71,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, h } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { grantsApi } from '@/api/secret-grants'
@@ -123,10 +123,20 @@ async function submitRoleGrant() {
 }
 async function revokeRole(role) {
   try {
-    await ElMessageBox.confirm(`取消角色「${role.name}」的查看授权？`, '取消角色授权', { type: 'warning', confirmButtonText: '取消授权', cancelButtonText: '返回' })
-    await grantsApi.set({ type: 'ROLE', targetId: role.id, grant: false, reason: '取消角色授权' })
+    const { value } = await ElMessageBox.prompt(() => h('div', [
+      h('div', `取消角色「${role.name}」的查看授权？取消后该角色所有用户将立即失去明文查看权限。`),
+      h('div', { style: 'margin-top:8px;font-weight:600' }, '取消授权原因（必填）')
+    ]), '取消角色授权', {
+      type: 'warning', confirmButtonText: '取消授权', cancelButtonText: '返回',
+      inputPlaceholder: '请输入取消授权原因', maxlength: 200,
+      inputValidator: (v) => (v && v.trim() ? true : '请填写取消授权原因')
+    })
+    await grantsApi.set({ type: 'ROLE', targetId: role.id, grant: false, reason: value.trim() })
     ElMessage.success('已取消角色授权'); load()
-  } catch {}
+  } catch (e) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e.message || '取消授权失败')
+  }
 }
 function openUserGrant() { userGrant.value = { visible: true, userId: null, reason: '' } }
 async function submitUserGrant() {
@@ -139,9 +149,19 @@ async function submitUserGrant() {
 }
 async function revokeUser(grant) {
   try {
-    await ElMessageBox.confirm(`取消「${grant.name}」的补充授权？`, '取消补充授权', { type: 'warning', confirmButtonText: '取消授权', cancelButtonText: '返回' })
-    await grantsApi.set({ type: 'USER', targetId: grant.user_id, grant: false, reason: '取消补充授权' })
+    const { value } = await ElMessageBox.prompt(() => h('div', [
+      h('div', `取消「${grant.name}」的补充授权？`),
+      h('div', { style: 'margin-top:8px;font-weight:600' }, '取消授权原因（必填）')
+    ]), '取消补充授权', {
+      type: 'warning', confirmButtonText: '取消授权', cancelButtonText: '返回',
+      inputPlaceholder: '请输入取消授权原因', maxlength: 200,
+      inputValidator: (v) => (v && v.trim() ? true : '请填写取消授权原因')
+    })
+    await grantsApi.set({ type: 'USER', targetId: grant.user_id, grant: false, reason: value.trim() })
     ElMessage.success('已取消补充授权'); load()
-  } catch {}
+  } catch (e) {
+    if (e === 'cancel' || e === 'close') return
+    ElMessage.error(e.message || '取消授权失败')
+  }
 }
 </script>

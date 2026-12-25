@@ -102,7 +102,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
@@ -206,12 +206,18 @@ watch(() => route.params.id, loadAll, { immediate: true })
 
 async function archive() {
   try {
-    const { value } = await ElMessageBox.prompt('归档后不出现在默认列表，不参与预警与统计。', '归档凭证', {
-      inputValidator: (v) => (v && v.trim() ? true : '请填写归档原因'), confirmButtonText: '归档', cancelButtonText: '取消', type: 'warning'
+    const { value } = await ElMessageBox.prompt(() => h('div', [
+      h('div', '归档后不出现在默认列表，不参与预警与统计。'),
+      h('div', { style: 'margin-top:8px;font-weight:600' }, '归档原因（必填）')
+    ]), '归档凭证', {
+      inputPlaceholder: '请输入归档原因',
+      inputValidator: (v) => (v && v.trim() ? true : '请填写归档原因（必填）'),
+      confirmButtonText: '归档', cancelButtonText: '取消', type: 'warning'
     })
     await credentialsApi.archive(credential.value.id, value)
     ElMessage.success('凭证已归档'); loadAll()
   } catch (e) {
+    if (e === 'cancel' || e === 'close') return
     ElMessage.error(e.message || '归档失败')
   }
 }

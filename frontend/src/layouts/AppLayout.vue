@@ -65,13 +65,13 @@
             </el-button>
           </el-badge>
 
-          <el-dropdown v-if="user" trigger="click" @command="onUserCommand">
-            <span class="cm-user-chip">
+          <el-dropdown v-if="user" trigger="click" popper-class="cm-user-menu-popper" @command="onUserCommand">
+            <button type="button" class="cm-user-chip" aria-label="用户菜单">
               <span class="cm-avatar">{{ user.name.slice(0, 1) }}</span>
               <span class="cm-user-name">{{ user.name }}</span>
               <el-tag size="small" effect="plain">{{ roleName }}</el-tag>
               <el-icon><ArrowDown /></el-icon>
-            </span>
+            </button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="profile">个人中心</el-dropdown-item>
@@ -460,6 +460,31 @@ onBeforeUnmount(() => {
   gap: 8px;
   cursor: pointer;
   color: var(--cm-text);
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cm-user-chip:hover,
+.cm-user-chip:focus-visible {
+  background: var(--cm-primary-soft);
+  border-color: var(--cm-border);
+  outline: none;
+}
+
+.cm-user-chip > * {
+  pointer-events: none;
+}
+
+/* 低分辨率下用户菜单自适应滚动并翻转定位，不把选项挤出视口 */
+:global(.cm-user-menu-popper) {
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
 }
 
 .cm-avatar {

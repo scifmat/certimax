@@ -72,7 +72,9 @@ function rejectDuplicateTask(credentialId) {
   const tasks = openTasksOfCredential(credentialId)
   if (!tasks.length) return
   const list = tasks.map((t) => `#${t.id}`).join('、')
-  throw Err.conflict(`该凭证已有未关闭任务 ${list}，请先办结或取消后再创建`)
+  const err = Err.conflict(`该凭证已有未关闭续期任务 ${list}，请先办结或取消后再创建`)
+  err.details = { code: 'OPEN_TASK_EXISTS', openTaskIds: tasks.map((t) => t.id), taskList: list }
+  throw err
 }
 
 // 归档前未关闭任务校验：错误信息明确列出任务编号与状态（BR-30）
@@ -399,7 +401,11 @@ export function submitTask(user, id, body = {}) {
   assertStatus(task, 'IN_PROGRESS', '提交待验证')
   assertHandleScope(user, task)
   const count = db.prepare('SELECT COUNT(*) AS n FROM renewal_task_files WHERE task_id = ? AND deleted_at IS NULL').get(id).n
-  if (!count) throw Err.conflict('请先上传至少 1 个证据附件')
+  if (!count) {
+    const err = Err.conflict('请先上传至少 1 个证据附件，再提交待验证')
+    err.details = { code: 'EVIDENCE_REQUIRED', field: 'evidence' }
+    throw err
+  }
   const { values, costInvalid } = mergeDeclaration(valuesFromTask(task), body, task.trigger_type)
   const errors = validateDeclaration(values, task.trigger_type, { partial: false, today: todayLocal(), costInvalid })
   if (errors.length) throw Err.validation(errors[0].message, errors)

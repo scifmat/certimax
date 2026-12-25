@@ -82,10 +82,15 @@ async function run() {
   ck('上传上限即时生效（2MB 被拒）', up.status === 422, `status=${up.status}`)
   await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'uploadMaxSizeMb', value: 20 }] } })
 
-  // 健康检查
+  // 健康检查：公共接口最小化，详细健康信息仅超管可访问
   const health = (await (await fetch(BASE + '/api/health')).json()).data
-  ck('健康检查含数据库/磁盘/任务字段', health.status === 'up' && health.database && health.disk && 'lastJob' in health,
+  ck('公共健康检查仅返回最小必要信息', health.status === 'up' && Object.keys(health).sort().join(',') === 'status,time',
     JSON.stringify(health).slice(0, 160))
+  const healthDetailAnon = await fetch(BASE + '/api/health/detail')
+  ck('详细健康检查未鉴权拒绝', healthDetailAnon.status === 401, `status=${healthDetailAnon.status}`)
+  const healthDetail = (await (await fetch(BASE + '/api/health/detail', { headers: { Cookie: admin.cookie, 'X-Requested-With': 'XMLHttpRequest' } })).json()).data
+  ck('详细健康检查含数据库/磁盘/任务字段', healthDetail.status === 'up' && healthDetail.database && healthDetail.disk && 'lastJob' in healthDetail,
+    JSON.stringify(healthDetail).slice(0, 160))
 
   const dataDir = process.env.CERTIMAX_DATA_DIR ? path.resolve(backendRoot, process.env.CERTIMAX_DATA_DIR) : path.join(backendRoot, 'data')
   // 备份 Web 接口：先放一个附件文件，验证附件目录被打包

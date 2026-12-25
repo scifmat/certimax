@@ -17,6 +17,12 @@ function diskInfo() {
   } catch { return { freeBytes: null, totalBytes: null, freePercent: null, error: '无法读取数据目录状态' } }
 }
 
+// 公共未鉴权健康检查：仅返回最小必要存活信息，不暴露进程、主机、磁盘、任务详情
+export function publicHealthStatus() {
+  const detailed = healthStatus()
+  return { status: detailed.status, time: detailed.time }
+}
+
 export function healthStatus() {
   const startedAt = healthStatus.startedAt || (healthStatus.startedAt = new Date().toISOString())
   let database = 'ok'

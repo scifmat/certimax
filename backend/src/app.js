@@ -7,7 +7,7 @@ import cookieParser from 'cookie-parser'
 import path from 'node:path'
 import { config } from './config/index.js'
 import { requestLogger } from './utils/logger.js'
-import { authGate, optionalAuth } from './middleware/auth.js'
+import { authGate, optionalAuth, requireSuperAdmin } from './middleware/auth.js'
 import { apiLimiter, loginLimiter } from './middleware/rate-limit.js'
 import { notFoundHandler, errorHandler } from './middleware/error.js'
 import authRoutes from './modules/auth/routes.js'
@@ -26,7 +26,7 @@ import renewalsRoutes from './modules/renewals/routes.js'
 import importExportRoutes from './modules/import-export/routes.js'
 import refRoutes from './modules/ref/routes.js'
 import configRoutes from './modules/config/routes.js'
-import { healthStatus } from './modules/health/service.js'
+import { healthStatus, publicHealthStatus } from './modules/health/service.js'
 import backupRoutes from './modules/backup/routes.js'
 import { logout } from './modules/auth/service.js'
 
@@ -47,9 +47,9 @@ export function createApp() {
   app.use(cookieParser())
   app.use(requestLogger)
 
-  // 健康检查（无需鉴权）
+  // 公共健康检查（无需鉴权）：仅最小存活信息，供部署冒烟/CI/监控使用
   app.get('/api/health', (req, res) => {
-    const data = healthStatus()
+    const data = publicHealthStatus()
     res.status(data.status === 'up' ? 200 : 503).json({ code: 0, message: 'ok', data })
   })
 
@@ -65,6 +65,12 @@ export function createApp() {
   // 以下所有接口需会话鉴权 + 强制改密放行 + 写接口自定义头
   app.use('/api', apiLimiter)
   app.use('/api', authGate)
+
+  // 详细健康信息仅超级管理员可访问（进程、数据库、磁盘与最近任务）
+  app.get('/api/health/detail', requireSuperAdmin, (req, res) => {
+    const data = healthStatus()
+    res.status(data.status === 'up' ? 200 : 503).json({ code: 0, message: 'ok', data })
+  })
 
   app.use('/api/ref', refRoutes)
   app.use('/api/config', configRoutes)

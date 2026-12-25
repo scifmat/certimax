@@ -43,7 +43,7 @@
         <span class="cm-muted cm-small">共 {{ total }} 条记录</span>
       </div>
       <el-table :data="rows" border size="small" v-loading="loading" empty-text="没有符合筛选条件的审计日志">
-        <el-table-column label="时间" width="150"><template #default="{ row }">{{ formatDateTime(row.created_at) }}</template></el-table-column>
+        <el-table-column label="时间" width="165"><template #default="{ row }">{{ row.createdAtLocal || formatDateTime(row.created_at) }}</template></el-table-column>
         <el-table-column label="操作人" width="170"><template #default="{ row }">{{ actorText(row) }}</template></el-table-column>
         <el-table-column label="操作类型" width="150"><template #default="{ row }">{{ row.actionLabel }}</template></el-table-column>
         <el-table-column label="对象" min-width="200"><template #default="{ row }">{{ objectText(row) }}</template></el-table-column>
@@ -63,7 +63,7 @@
 
     <el-dialog v-model="detail.visible" title="审计日志详情" width="640px">
       <div v-if="detail.log" class="cm-kv">
-        <div class="cm-k">时间</div><div class="cm-v">{{ formatDateTime(detail.log.created_at) }}</div>
+        <div class="cm-k">时间</div><div class="cm-v">{{ detail.log.createdAtLocal || formatDateTime(detail.log.created_at) }}</div>
         <div class="cm-k">操作人</div><div class="cm-v">{{ actorText(detail.log) }}</div>
         <div class="cm-k">操作类型</div><div class="cm-v">{{ detail.log.actionLabel }}</div>
         <div class="cm-k">对象</div><div class="cm-v">{{ objectText(detail.log) }}</div>
@@ -152,6 +152,7 @@ function actorText(row) {
   return `${row.actor_account}${row.actor_account ? '' : ''}`
 }
 function objectText(row) {
+  if (row.objectLabel) return row.objectLabel
   const label = AUDIT_TARGETS[row.target_type] || row.target_type || '—'
   return row.target_id ? `${label} #${row.target_id}` : label
 }

@@ -195,7 +195,9 @@ async function runScenario({ name, testFile, needsFrontend = false, adminPwd = n
 
 async function runBuild() {
   console.log('\n=== 前端生产构建 ===')
-  const ok = await runCommand(npmCmd, ['run', 'build'], frontendRoot, {}, 'frontend-build')
+  // 测试回归构建跳过清空旧产物：受限文件系统对批量删除有安全阈值，旧哈希产物不影响验证；
+  // 生产发布仍执行默认 npm run build（会清空 outDir）。
+  const ok = await runCommand(npmCmd, ['run', 'build', '--', '--emptyOutDir=false'], frontendRoot, {}, 'frontend-build')
   if (!ok) failures.push('前端构建失败')
 }
 
@@ -210,7 +212,7 @@ async function main() {
     console.log('CI 模式：跳过交付库校验（CI 不持有本地交付库）')
   }
 
-  const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2']
+  const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2', 'alpha13']
     : phaseArg === 'ci' ? ['ci'] : phaseArg === 'e2e' ? ['e2e'] : [phaseArg]
   try {
     if (phases.includes('1')) {
@@ -254,6 +256,11 @@ async function main() {
     await runScenario({ name: 'r2-fixes', testFile: 'tests/integration/r2-fixes.test.mjs' })
     await runScenario({ name: 'r2-e2e', testFile: 'tests/integration/r2-e2e.test.mjs', needsFrontend: true, adminPwd: 'R2E2E@Root2026!' })
   }
+  if (phases.includes('alpha13')) {
+    await runScenario({ name: 'alpha13-fixes', testFile: 'tests/integration/alpha13-fixes.test.mjs' })
+    await runBuild()
+    await runScenario({ name: 'alpha13-e2e', testFile: 'tests/integration/alpha13-e2e.test.mjs', needsFrontend: true, adminPwd: 'Alpha13@Root2026!' })
+  }
   if (phases.includes('e2e')) {
     // 仅浏览器 E2E 场景（CI 独立 job 使用）；需前端 dev + Chromium（CHROME_PATH 可覆盖）
     await runScenario({ name: 'e2e-phase1', testFile: 'tests/integration/frontend-e2e.test.mjs', needsFrontend: true })
@@ -265,6 +272,7 @@ async function main() {
     await runScenario({ name: 'e2e-qa', testFile: 'tests/integration/qa-e2e.test.mjs', needsFrontend: true, adminPwd: 'QaE2E@Root2026!', seedCount: 2 })
     await runScenario({ name: 'e2e-r2', testFile: 'tests/integration/r2-e2e.test.mjs', needsFrontend: true, adminPwd: 'R2E2E@Root2026!' })
     await runScenario({ name: 'e2e-ui-auth', testFile: 'tests/integration/ui-auth-e2e.test.mjs', needsFrontend: true, adminPwd: 'UiAuth@Root2026!' })
+    await runScenario({ name: 'e2e-alpha13', testFile: 'tests/integration/alpha13-e2e.test.mjs', needsFrontend: true, adminPwd: 'Alpha13@Root2026!' })
   }
   if (phases.includes('ci')) {
     // 后端可重复集成测试：不含浏览器 E2E、不依赖本地交付库
@@ -282,6 +290,7 @@ async function main() {
     await runScenario({ name: 'ci-qa-p2', testFile: 'tests/integration/qa-p2.test.mjs' })
     await runScenario({ name: 'ci-r2-fixes', testFile: 'tests/integration/r2-fixes.test.mjs' })
     await runScenario({ name: 'ci-system-perms', testFile: 'tests/integration/system-perms.test.mjs' })
+    await runScenario({ name: 'ci-alpha13-fixes', testFile: 'tests/integration/alpha13-fixes.test.mjs' })
   }
   } finally {
     await stopAll()

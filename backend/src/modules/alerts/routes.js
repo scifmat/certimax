@@ -7,6 +7,7 @@ import { validate } from '../../middleware/validate.js'
 import { requirePermission } from '../../middleware/permission.js'
 import { executeAlertJob, listJobRuns } from './jobs.js'
 import { LEVEL_LABEL } from './constants.js'
+import { configSpec } from '../config/constants.js'
 
 const router = Router()
 router.use(requirePermission('alert:manage'))
@@ -48,13 +49,27 @@ router.put('/rules', validate(saveSchema), (req, res) => {
   for (const r of enabled) {
     if (!r.notify_roles.length) throw Err.validation(`${LEVEL_LABEL[r.level]} 级别至少选择一个通知对象`)
   }
-  // 非 EXPIRED 级别提前天数严格递减
-  const normal = rules.filter((r) => r.level !== 'EXPIRED').sort((a, b) => b.days_before - a.days_before)
-  for (let i = 1; i < normal.length; i++) {
-    if (normal[i].days_before >= normal[i - 1].days_before) throw Err.validation('各级提前天数必须严格递减')
+  // 按级别顺序校验（提醒 > 关注 > 警告 > 紧急 > 已过期），避免级别语义倒置
+  const normalLevels = ['REMIND', 'ATTENTION', 'WARNING', 'URGENT']
+  const normal = normalLevels.map((level) => rules.find((r) => r.level === level))
+  if (normal.some((r) => !r)) throw Err.validation('须完整配置提醒、关注、警告、紧急四个级别')
+  const levelLabels = normal.map((r) => LEVEL_LABEL[r.level])
+  for (let i = 0; i < normal.length; i++) {
+    if (!Number.isInteger(normal[i].days_before) || normal[i].days_before <= 0) {
+      throw Err.validation(`${levelLabels[i]} 的提前天数必须为正整数`)
+    }
+    if (i > 0 && normal[i].days_before >= normal[i - 1].days_before) {
+      throw Err.validation(`级别顺序与提前天数须满足：提醒 > 关注 > 警告 > 紧急（如 60 > 30 > 14 > 7），当前 ${levelLabels[i - 1]} ${normal[i - 1].days_before} 天不大于 ${levelLabels[i]} ${normal[i].days_before} 天`)
+    }
   }
   const expired = rules.find((r) => r.level === 'EXPIRED')
   if (expired && expired.days_before !== 0) throw Err.validation('已过期级别触发条件固定，不可修改')
+  if (reviewDaysBefore !== undefined) {
+    const spec = configSpec('reviewDaysBefore')
+    if (!Number.isInteger(reviewDaysBefore) || reviewDaysBefore < spec.min || reviewDaysBefore > spec.max) {
+      throw Err.validation(`${spec.label} 必须为 ${spec.min}–${spec.max} 之间的整数`)
+    }
+  }
 
   const db = getDb()
   const before = db.prepare('SELECT level, days_before, notify_roles, repeat_interval_days, enabled FROM alert_rules ORDER BY sort_order').all()

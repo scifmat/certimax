@@ -181,7 +181,7 @@ async function run() {
   const c16 = await mkCred()
   await admin.req('/api/renewals', { method: 'POST', body: { credentialId: c16.id, dueDate: addDays(todayShanghai(), 5) } })
   const dup16 = await admin.req('/api/renewals', { method: 'POST', body: { credentialId: c16.id, dueDate: addDays(todayShanghai(), 6) } })
-  ck('R2-16 重复创建返回 409 且含任务编号', dup16.status === 409 && /未关闭任务\s*#\d+/.test(dup16.body?.message || ''), JSON.stringify(dup16.body))
+  ck('R2-16 重复创建返回 409 且含任务编号', dup16.status === 409 && /未关闭(?:续期)?任务\s*#\d+/.test(dup16.body?.message || ''), JSON.stringify(dup16.body))
 
   // ---------- R2-17 RUNNING 备份清理（直接调用恢复函数，等价于启动路径） ----------
   const bkId = db.prepare(`INSERT INTO backups (file_name,file_size,sha256,trigger_type,status,error_message,created_by,created_at,deleted_at)

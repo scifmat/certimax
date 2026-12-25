@@ -123,7 +123,7 @@
           <!-- 标签 -->
           <el-select
             v-else-if="f.type === 'tags'"
-            v-model="form[f.key]"
+            :model-value="form[f.key]"
             multiple
             filterable
             allow-create
@@ -132,7 +132,7 @@
             no-data-text="输入内容后按回车创建新标签"
             placeholder="输入后回车添加，最多 10 个，每个不超过 20 字符"
             style="width: 100%"
-            @change="onTagsChange"
+            @update:model-value="onTagsUpdate"
           >
             <el-option v-for="t in tagSuggestions" :key="t" :value="t" :label="t" />
           </el-select>
@@ -207,12 +207,20 @@ const deptOptions = computed(() => deptList.value || [])
 
 const tagSuggestions = ref([])
 
-function onTagsChange(val) {
+// 在 modelValue 更新阶段拦截非法标签：拒绝超长标签、保留原有合法标签，不整体覆盖清空已选数组
+function onTagsUpdate(val) {
   const list = Array.isArray(val) ? val : []
   const clean = [...new Set(list.map((t) => String(t).trim()).filter(Boolean))]
   const tooLong = clean.some((t) => t.length > 20)
-  form.value.tags = clean.filter((t) => t.length <= 20).slice(0, 10)
-  if (tooLong) ElMessage.warning('单个标签不能超过 20 字符')
+  const accepted = clean.filter((t) => t.length <= 20).slice(0, 10)
+  if (tooLong) {
+    ElMessage.warning('单个标签不能超过 20 字符')
+    const prev = Array.isArray(form.value.tags) ? form.value.tags : []
+    form.value.tags = [...new Set([...prev, ...accepted])].slice(0, 10)
+  } else {
+    form.value.tags = accepted
+    if (clean.length > 10) ElMessage.warning('标签最多 10 个')
+  }
   revalidate()
 }
 

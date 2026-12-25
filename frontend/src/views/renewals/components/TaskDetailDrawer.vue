@@ -85,7 +85,9 @@
         <div class="cm-k">更新时间</div><div class="cm-v">{{ formatDateTime(task.updatedAt) }}</div>
       </div>
 
-      <div class="cm-section-title cm-detail-section">证据附件</div>
+      <div ref="evidenceSectionRef" class="cm-section-title cm-detail-section" tabindex="-1">证据附件</div>
+      <el-alert v-if="submitError" type="error" show-icon :closable="false" class="cm-dialog-alert"
+        :title="submitError" />
       <div class="cm-muted cm-small cm-detail-hint">证据附件挂接在任务上，不进入凭证附件列表。{{ isOpen ? '' : '任务已关闭，证据仅可预览与下载。' }}</div>
       <FileManager owner-type="TASK" :owner-id="task.id" :readonly="!isOpen" @change="onEvidenceChange" />
     </div>
@@ -161,7 +163,7 @@
         <el-input v-model="reasonForm.reason" type="textarea" :rows="3" maxlength="500" show-word-limit />
       </el-form-item>
     </el-form>
-    <template #footer><el-button @click="reasonVisible = false">取消</el-button><el-button type="primary" @click="submitReason">确认</el-button></template>
+    <template #footer><el-button @click="reasonVisible = false">取消</el-button><el-button type="primary" :loading="submittingReason" @click="submitReason">确认</el-button></template>
   </el-dialog>
 
   <el-dialog v-model="reassignVisible" title="改派经办人" width="480px" destroy-on-close append-to-body>
@@ -197,6 +199,8 @@ const task = ref(null)
 const loading = ref(false)
 const users = ref([])
 const evidenceCount = ref(0)
+const evidenceSectionRef = ref(null)
+const submitError = ref('')
 const CURRENCIES = ['CNY', 'USD', 'EUR', 'HKD', 'JPY']
 const REVIEW_PLACEHOLDER = '建议为新到期日提前 30 天，或沿用原复核日期'
 
@@ -322,7 +326,7 @@ const declForm = ref(formFromTask(null))
 const declErrors = ref({})
 const savingDecl = ref(false)
 const submittingTask = ref(false)
-function syncDeclForm() { declForm.value = formFromTask(task.value); declErrors.value = {} }
+function syncDeclForm() { declForm.value = formFromTask(task.value); declErrors.value = {}; submitError.value = '' }
 
 const declRules = computed(() => ({
   newExpiryDate: [{ validator: (_a, v, cb) => { const err = isReview.value ? null : validateExpiryDateVal(declForm.value, v); err ? cb(new Error(err)) : cb() }, trigger: ['change', 'blur'] }],
@@ -360,10 +364,26 @@ async function onSaveDecl() {
   } catch (e) { reportActionError(e, declErrors.value, '暂存失败') } finally { savingDecl.value = false }
 }
 
+function focusEvidenceArea(message) {
+  submitError.value = message
+  nextTick(() => {
+    evidenceSectionRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    evidenceSectionRef.value?.focus({ preventScroll: true })
+  })
+}
+
 async function onSubmit() {
-  if (!declFormRef.value) return
-  submittingTask.value = true
+  if (!declFormRef.value || submittingTask.value) return
   declErrors.value = {}
+  submitError.value = ''
+  // 提交前校验证据数量：不足则明确提示并定位证据区，不产生重复请求
+  if (evidenceCount.value === 0) {
+    const msg = '请先上传至少 1 个证据附件，再提交待验证'
+    ElMessage.warning(msg)
+    focusEvidenceArea(msg)
+    return
+  }
+  submittingTask.value = true
   try {
     await declFormRef.value.validate()
   } catch { submittingTask.value = false; return }
@@ -374,6 +394,9 @@ async function onSubmit() {
     emit('changed')
   } catch (e) {
     reportActionError(e, declErrors.value, '提交失败')
+    if (e?.status === 409 && (e?.details?.code === 'EVIDENCE_REQUIRED' || String(e?.message || '').includes('证据'))) {
+      focusEvidenceArea(e.message || '请先上传至少 1 个证据附件，再提交待验证')
+    }
     await loadTask({ preserveForm: true })
   } finally { submittingTask.value = false }
 }
@@ -382,7 +405,7 @@ async function onStart() {
   try { await renewalsApi.start(task.value.id); ElMessage.success('已接单'); await loadTask(); emit('changed') }
   catch (e) { ElMessage.error(e.message || '操作失败') }
 }
-function onEvidenceChange() { loadTask({ preserveForm: true }); emit('changed') }
+function onEvidenceChange() { submitError.value = ''; loadTask({ preserveForm: true }); emit('changed') }
 
 // ---------- 验证完成（核验确认） ----------
 const completeVisible = ref(false)
@@ -484,6 +507,7 @@ const reasonVisible = ref(false)
 const reasonFormRef = ref(null)
 const reasonForm = ref({ reason: '' })
 const reasonMode = ref('reject')
+const submittingReason = ref(false)
 const reasonTitle = computed(() => reasonMode.value === 'reject' ? '退回任务' : '取消任务')
 const reasonLabel = computed(() => reasonMode.value === 'reject' ? '退回原因' : '取消原因')
 const reasonRules = { reason: [{ required: true, message: '请填写原因', trigger: 'blur' }, { max: 500, message: '原因不能超过 500 字符', trigger: 'blur' }] }
@@ -494,16 +518,17 @@ async function openReason(mode) {
   await nextTick(); reasonFormRef.value?.clearValidate()
 }
 async function submitReason() {
-  if (!reasonFormRef.value) return
+  if (!reasonFormRef.value || submittingReason.value) return
   const okv = await reasonFormRef.value.validate().catch(() => false)
   if (!okv) return
+  submittingReason.value = true
   try {
     if (reasonMode.value === 'reject') await renewalsApi.reject(task.value.id, reasonForm.value.reason)
     else await renewalsApi.cancel(task.value.id, reasonForm.value.reason)
     ElMessage.success(reasonMode.value === 'reject' ? '已退回给经办人' : '任务已取消')
     reasonVisible.value = false
     await loadTask(); emit('changed')
-  } catch (e) { ElMessage.error(e.message || '操作失败') }
+  } catch (e) { ElMessage.error(e.message || '操作失败') } finally { submittingReason.value = false }
 }
 function openReject() { openReason('reject') }
 function openCancel() { openReason('cancel') }
@@ -530,7 +555,7 @@ async function submitReassign() {
 }
 
 watch(() => props.visible, (v) => {
-  if (!v) { completeVisible.value = false; reasonVisible.value = false; reassignVisible.value = false }
+  if (!v) { completeVisible.value = false; reasonVisible.value = false; reassignVisible.value = false; submitError.value = '' }
 })
 </script>
 
