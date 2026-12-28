@@ -9,6 +9,17 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.18] - 2026-12-28
+
+### Fixed
+
+- **凭证台账筛选区与批量修改弹窗「二级分类」下拉空白**：alpha.17 将前端 `SUBCATEGORIES` 从 code 字符串数组改为 `{ value, label }` 对象数组以适配新建抽屉，但 `CredentialList.vue` 两处仍按旧字符串数组消费（`:key="s" :value="s" :label="SUBCATEGORY_LABEL[s]"`），导致选项对象无 label、v-model 被写入对象。统一改为 `:key="s.value" :value="s.value" :label="s.label"`，并在 `utils/constants.js` 标注前端数据结构契约，防止再次漂移。
+- 开发库历史费用数据更正：`湖北省政府采购平台CA`（#20）`cost_cents` 由 `258`（按元误存为分）更正为 `25800`（258.00 CNY），并写入变更历史与审计日志说明原因；交付库未改动。
+
+### Tests
+
+- 新增 `tests/integration/alpha18-e2e.test.mjs`（24 项浏览器 E2E），注册进 `test:all`、`test:e2e:all`：覆盖 5 个一级分类切换后二级下拉选项与查询联动、重置禁用、批量修改弹窗与新建抽屉二级联动、部门树筛选联动、1366/1920/125% 等效视口无溢出与无遮挡，以及 Alpha 17 分类/字段/费用/前缀综合补测。
+
 ## [1.0.0-alpha.17] - 2026-12-28
 
 分类与扩展字段增强 + 相关缺陷修复（Step 1–3 合并发布）。

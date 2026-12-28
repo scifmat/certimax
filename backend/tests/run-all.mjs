@@ -279,6 +279,7 @@ async function main() {
     await runScenario({ name: 'alpha17-category', testFile: 'tests/integration/alpha17-category.test.mjs' })
     await runBuild()
     await runScenario({ name: 'alpha17-e2e', testFile: 'tests/integration/alpha17-e2e.test.mjs', needsFrontend: true, adminPwd: 'A17Web@Root2026!' })
+    await runScenario({ name: 'alpha18-e2e', testFile: 'tests/integration/alpha18-e2e.test.mjs', needsFrontend: true, adminPwd: 'A18Web@Root2026!' })
   }
   if (phases.includes('e2e')) {
     // 仅浏览器 E2E 场景（CI 独立 job 使用）；需前端 dev + Chromium（CHROME_PATH 可覆盖）
@@ -297,6 +298,7 @@ async function main() {
       backendEnv: { CERTIMAX_LOGIN_RATE_LIMIT: '1', CERTIMAX_LOGIN_RATE_WINDOW_MS: '6000' } })
     await runScenario({ name: 'e2e-alpha15', testFile: 'tests/integration/alpha15-e2e.test.mjs', needsFrontend: true, adminPwd: 'Alpha15@Root2026!' })
     await runScenario({ name: 'e2e-alpha17', testFile: 'tests/integration/alpha17-e2e.test.mjs', needsFrontend: true, adminPwd: 'A17Web@Root2026!' })
+    await runScenario({ name: 'e2e-alpha18', testFile: 'tests/integration/alpha18-e2e.test.mjs', needsFrontend: true, adminPwd: 'A18Web@Root2026!' })
   }
   if (phases.includes('ci')) {
     // 后端可重复集成测试：不含浏览器 E2E、不依赖本地交付库

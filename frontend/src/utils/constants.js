@@ -11,6 +11,8 @@ export const CATEGORIES = [
   { value: 'INTELLECTUAL_PROPERTY', label: '知识产权与授权许可', short: '知识产权与授权许可' }
 ]
 
+// 前端下拉统一使用 { value, label } 对象数组；后端 SUBCATEGORIES 仍为 code 字符串数组。
+// 各视图（筛选、批量编辑、新建抽屉）与 rules.js 均按此结构消费，勿改回字符串数组。
 export const SUBCATEGORIES = {
   QUALIFICATION: [
     { value: 'BIZ_QUALIFICATION', label: '经营资质' },

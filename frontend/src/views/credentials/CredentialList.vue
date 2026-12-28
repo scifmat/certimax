@@ -29,7 +29,7 @@
           </el-form-item>
           <el-form-item label="二级分类">
             <el-select v-model="filters.subcategory" clearable placeholder="全部" :disabled="!filters.category">
-              <el-option v-for="s in SUBCATEGORIES[filters.category] || []" :key="s" :value="s" :label="SUBCATEGORY_LABEL[s]" />
+              <el-option v-for="s in SUBCATEGORIES[filters.category] || []" :key="s.value" :value="s.value" :label="s.label" />
             </el-select>
           </el-form-item>
           <el-form-item label="状态">
@@ -162,7 +162,7 @@
         </el-form-item>
         <el-form-item label="二级分类">
           <el-select v-model="batchEdit.subcategory" clearable :disabled="!batchEdit.category" placeholder="不修改" style="width:100%">
-            <el-option v-for="s in SUBCATEGORIES[batchEdit.category] || []" :key="s" :value="s" :label="SUBCATEGORY_LABEL[s]" />
+            <el-option v-for="s in SUBCATEGORIES[batchEdit.category] || []" :key="s.value" :value="s.value" :label="s.label" />
           </el-select>
         </el-form-item>
         <el-form-item label="标签"><el-input v-model="batchEdit.tagsText" placeholder="多个标签用分号分隔；填写后替换原标签" /></el-form-item>
@@ -199,7 +199,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { credentialsApi } from '@/api/credentials'
 import { refApi } from '@/api/ref'
-import { CATEGORIES, SUBCATEGORIES, SUBCATEGORY_LABEL, DISPLAY_STATUS } from '@/utils/constants'
+import { CATEGORIES, SUBCATEGORIES, DISPLAY_STATUS } from '@/utils/constants'
 import { daysLeftText } from '@/utils/date'
 import { formatUserName } from '@/utils/user-format'
 import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
