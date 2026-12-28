@@ -193,7 +193,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, h } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
@@ -273,10 +273,26 @@ function resetFilters() {
   Object.assign(filters, { keyword:'', category:'', subcategory:'', status:'', owner_dept_id:'', owner_user_id:'', custodian_user_id:'', account_owner_user_id:'', is_long_term:'', is_silenced:'', tags:'' })
   expiryRange.value = []
   showArchived.value = false
+  if (route.query.keyword) router.replace({ path: '/credentials', query: {} })
   applyFilters()
 }
 function onSizeChange() { page.value = 1; loadData() }
-onMounted(() => { loadRefMeta(); loadData() })
+function syncKeywordFromRoute() {
+  const kw = typeof route.query.keyword === 'string' ? route.query.keyword : ''
+  if (filters.keyword !== kw) filters.keyword = kw
+}
+function onGlobalSearch(e) {
+  syncKeywordFromRoute()
+  applyFilters()
+}
+watch(() => route.query.keyword, () => { syncKeywordFromRoute(); applyFilters() })
+onMounted(() => {
+  syncKeywordFromRoute()
+  window.addEventListener('cm-global-search', onGlobalSearch)
+  loadRefMeta()
+  loadData()
+})
+onBeforeUnmount(() => window.removeEventListener('cm-global-search', onGlobalSearch))
 
 const tableRef = ref(null)
 const selectedIds = ref([])

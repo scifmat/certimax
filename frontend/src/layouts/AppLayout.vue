@@ -31,6 +31,7 @@
               <span>系统管理</span>
             </template>
             <el-menu-item v-for="m in systemMenus" :key="m.path" :index="m.path">
+              <el-icon><component :is="m.icon" /></el-icon>
               <span>{{ m.label }}</span>
             </el-menu-item>
           </el-sub-menu>
@@ -51,10 +52,13 @@
             v-model="keyword"
             placeholder="搜索凭证名称 / 编号 / 归属人 / 平台名称"
             clearable
+            @input="onSearchInput"
             @keyup.enter="doSearch"
             @clear="doSearch"
           >
-            <template #prefix><el-icon><Search /></el-icon></template>
+            <template #prefix>
+              <el-icon class="cm-search-icon" title="搜索凭证" @click="doSearch"><Search /></el-icon>
+            </template>
           </el-input>
         </div>
 
@@ -67,7 +71,7 @@
 
           <el-dropdown v-if="user" trigger="click" popper-class="cm-user-menu-popper" @command="onUserCommand">
             <button type="button" class="cm-user-chip" aria-label="用户菜单">
-              <span class="cm-avatar">{{ sidebarUserName.slice(0, 1) }}</span>
+              <span class="cm-avatar">{{ avatarInitial(sidebarUserName, user?.account) }}</span>
               <span class="cm-user-name">{{ sidebarUserName }}</span>
               <el-tag size="small" effect="plain">{{ roleName }}</el-tag>
               <el-icon><ArrowDown /></el-icon>
@@ -155,14 +159,18 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { HomeFilled, Document, RefreshRight, Bell, Switch, Setting, Search, ArrowDown } from '@element-plus/icons-vue'
+import {
+  HomeFilled, Document, RefreshRight, Bell, Switch, Setting, Search, ArrowDown,
+  User, OfficeBuilding, Key, AlarmClock, Unlock, Tickets, FolderOpened
+} from '@element-plus/icons-vue'
 import { useSessionStore } from '@/stores/session'
 import { useBrandStore } from '@/stores/brand'
 import { notificationsApi } from '@/api/notifications'
 import { formatDateTime } from '@/utils/date'
+import { avatarInitial } from '@/utils/user-format'
 import { validatePassword } from '@/utils/password-rules'
 import StatusTag from '@/components/StatusTag.vue'
 
@@ -202,14 +210,14 @@ const menus = computed(() =>
 
 const systemMenus = computed(() =>
   [
-    { path: '/system/users', label: '系统用户管理', perm: 'user:manage' },
-    { path: '/system/departments', label: '部门信息配置', perm: 'dept:manage' },
-    { path: '/system/roles', label: '角色权限配置', perm: 'role:manage' },
-    { path: '/system/alert-rules', label: '预警规则配置', perm: 'alert:manage' },
-    { path: '/system/secret-grants', label: '敏感信息授权', perm: 'secret:grant' },
-    { path: '/system/audit-logs', label: '审计日志查看', perm: 'audit:view' },
-    { path: '/system/backups', label: '数据备份管理', perm: 'backup:manage' },
-    { path: '/system/configs', label: '系统基础配置', perm: 'config:manage' }
+    { path: '/system/users', label: '系统用户管理', perm: 'user:manage', icon: User },
+    { path: '/system/departments', label: '部门信息配置', perm: 'dept:manage', icon: OfficeBuilding },
+    { path: '/system/roles', label: '角色权限配置', perm: 'role:manage', icon: Key },
+    { path: '/system/alert-rules', label: '预警规则配置', perm: 'alert:manage', icon: AlarmClock },
+    { path: '/system/secret-grants', label: '敏感信息授权', perm: 'secret:grant', icon: Unlock },
+    { path: '/system/audit-logs', label: '审计日志查看', perm: 'audit:view', icon: Tickets },
+    { path: '/system/backups', label: '数据备份管理', perm: 'backup:manage', icon: FolderOpened },
+    { path: '/system/configs', label: '系统基础配置', perm: 'config:manage', icon: Setting }
   ].filter((m) => session.isSysAdmin && allow(m.perm))
 )
 
@@ -222,8 +230,37 @@ function onSelect(index) {
 
 // ---------- 全局搜索 ----------
 const keyword = ref('')
+// 路由关键字变化时同步顶栏回显（含台账页清空筛选）
+watch(() => route.query.keyword, (kw) => {
+  const next = typeof kw === 'string' ? kw : ''
+  if (next !== keyword.value) keyword.value = next
+})
+function onSearchInput() {
+  if (!String(keyword.value || '').trim() && route.path === '/credentials' && route.query.keyword) {
+    router.replace({ path: '/credentials', query: {} })
+  }
+}
 function doSearch() {
-  router.push({ path: '/credentials', query: keyword.value ? { keyword: keyword.value } : {} })
+  const kw = String(keyword.value || '').trim()
+  if (!kw) {
+    if (route.path === '/credentials' && route.query.keyword) {
+      router.replace({ path: '/credentials', query: {} })
+    }
+    return
+  }
+  if (!session.hasPermission('credential:view')) {
+    ElMessage.warning('当前角色没有查看凭证的权限')
+    return
+  }
+  const target = { path: '/credentials', query: { keyword: kw } }
+  if (route.path === '/credentials' && route.query.keyword === kw) {
+    // 已在台账页且关键字未变时仍通知列表重新查询
+    window.dispatchEvent(new CustomEvent('cm-global-search', { detail: kw }))
+  } else if (route.path === '/credentials') {
+    router.replace(target)
+  } else {
+    router.push(target)
+  }
 }
 
 // ---------- 通知铃铛（真实接口 + 60 秒轮询）----------
@@ -431,7 +468,21 @@ onBeforeUnmount(() => {
 
 :deep(.el-sub-menu .el-menu-item) {
   min-width: 0;
-  padding-left: 44px !important;
+  padding-left: 32px !important;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+
+:deep(.el-sub-menu .el-menu-item .el-icon) {
+  font-size: 14px;
+  margin-right: 6px;
+  color: #8fa0ba;
+  flex-shrink: 0;
+}
+
+:deep(.el-sub-menu .el-menu-item.is-active .el-icon) {
+  color: #ffffff;
 }
 
 .cm-sidebar-user {
@@ -476,6 +527,15 @@ onBeforeUnmount(() => {
 
 .cm-search {
   width: 340px;
+}
+
+.cm-search-icon {
+  cursor: pointer;
+  color: #8a94a3;
+}
+
+.cm-search-icon:hover {
+  color: var(--cm-primary);
 }
 
 .cm-topbar-right {

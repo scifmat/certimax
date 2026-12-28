@@ -12,6 +12,14 @@ export function userDeptName(u, deptNames) {
   return ''
 }
 
+/** 统一头像首字符：优先姓名/显示名，其次登录账号；英文字母转大写，中文/数字/符号原样，全空兜底 ? */
+export function avatarInitial(name, account = '') {
+  const text = String(name || '').trim() || String(account || '').trim()
+  if (!text) return '?'
+  const first = Array.from(text)[0] || '?'
+  return /^[a-z]$/i.test(first) ? first.toUpperCase() : first
+}
+
 export function formatUserName(u, opts = {}) {
   if (!u) return ''
   const name = String(u.name || '').trim()

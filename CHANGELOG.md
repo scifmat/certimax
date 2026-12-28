@@ -9,6 +9,18 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.20] - 2026-12-28
+
+### Fixed
+
+- **顶栏用户头像首字母**：新增统一 `avatarInitial()`（优先姓名/显示名，其次登录账号；英文字母转大写，中文/数字/符号原样，全空兜底 `?`），顶栏头像复用后 admin 显示 `A` 而非小写 `a`，中文名与特殊字符不报错。
+- **系统管理二级菜单图标**：8 个二级菜单补齐 Element Plus 语义图标（User / OfficeBuilding / Key / AlarmClock / Unlock / Tickets / FolderOpened / Setting），子菜单图标略小并缩进对齐，1366/1920 下不换行不截断；菜单名称、路由、权限码不变。
+- **顶栏全局搜索框接入真实查询**：Enter 或点击搜索图标跳转凭证台账并携带 `keyword`，列表读取 `route.query.keyword` 初始化与响应筛选；空字符串即时清空 URL 参数并恢复列表；已选筛选与关键字兼容、输入框回显、无权限提示与无结果空态正常；结果受既有数据范围限制。
+
+### Tests
+
+- 新增 `tests/integration/alpha20-ui.test.mjs`（15 项浏览器 E2E），注册进 `test:all`、`test:e2e:all`，覆盖头像规则、8 个菜单图标与对齐、全局搜索联动与清空恢复。
+
 ## [1.0.0-alpha.19] - 2026-12-28
 
 ### Changed
