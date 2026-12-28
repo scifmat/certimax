@@ -59,7 +59,7 @@ async function run() {
   ck('009_branding 迁移已应用', !!db.prepare("SELECT 1 FROM schema_migrations WHERE version='009_branding'").get())
   const cfgRows = Object.fromEntries(db.prepare('SELECT config_key, config_value FROM system_configs').all().map((r) => [r.config_key, r.config_value]))
   ck('旧 siteName 保留未删除', cfgRows.siteName === '企业凭证台账管理系统', `siteName=${cfgRows.siteName}`)
-  ck('siteNameEn/siteNameZh/siteLogo 默认值', cfgRows.siteNameEn === 'CertiMax' && cfgRows.siteNameZh === cfgRows.siteName && cfgRows.siteLogo === '',
+  ck('siteNameEn/siteNameZh/siteLogo 默认值', cfgRows.siteNameEn === 'CertiMax' && cfgRows.siteNameZh === '企业凭证管理平台' && cfgRows.siteName === '企业凭证台账管理系统' && cfgRows.siteLogo === '',
     JSON.stringify({ en: cfgRows.siteNameEn, zh: cfgRows.siteNameZh, logo: cfgRows.siteLogo }))
   // 模拟从旧 siteName 迁移：清空 009 新增项并改旧 siteName，重新执行 009 SQL 验证幂等与初始值继承
   db.prepare("UPDATE system_configs SET config_value='自定义旧站点' WHERE config_key='siteName'").run()
@@ -72,7 +72,7 @@ async function run() {
     migrated.applied.includes('009_branding.sql') && after.siteNameZh === '自定义旧站点' && after.siteName === '自定义旧站点' && after.siteNameEn === 'CertiMax',
     JSON.stringify({ applied: migrated.applied, zh: after.siteNameZh, old: after.siteName }))
   // 还原兼容测试造成的变更，不影响后续断言
-  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteNameZh', value: '企业凭证台账管理系统' }] } })
+  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteNameZh', value: '企业凭证管理平台' }] } })
 
   // ---------- 公开品牌接口 ----------
   const pub = await fetch(BASE + '/api/branding')
@@ -144,7 +144,7 @@ async function run() {
 
   // 还原站点名称默认值
   await admin.req('/api/config', { method: 'PUT', body: { changes: [
-    { key: 'siteNameEn', value: 'CertiMax' }, { key: 'siteNameZh', value: '企业凭证台账管理系统' }
+    { key: 'siteNameEn', value: 'CertiMax' }, { key: 'siteNameZh', value: '企业凭证管理平台' }
   ] } })
   console.log(`\n==== Alpha 15 后端品牌回归：${pass} passed, ${fail} failed ====`)
   process.exit(fail ? 1 : 0)

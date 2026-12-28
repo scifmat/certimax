@@ -2,8 +2,8 @@
 // 固定项（密码策略/时区/导入上限/批量上限）在 MVP 阶段不可配置，仅只读展示。
 export const CONFIG_SPECS = [
   // 品牌配置：旧 siteName 保留在库中兼容历史数据，不再作为可编辑项展示
-  { key: 'siteNameEn', label: '站点英文名称', type: 'string', minLength: 1, maxLength: 50, group: '站点与品牌' },
-  { key: 'siteNameZh', label: '站点中文名称', type: 'string', minLength: 1, maxLength: 50, group: '站点与品牌' },
+  { key: 'siteNameEn', label: '站点英文名称', type: 'string', minLength: 1, maxLength: 50, group: '站点与品牌', description: '英文主品牌，显示在侧边栏、登录页与浏览器标题' },
+  { key: 'siteNameZh', label: '站点中文名称', type: 'string', minLength: 1, maxLength: 50, group: '站点与品牌', description: '界面产品副名，显示在侧边栏、登录页与浏览器标题' },
   { key: 'siteLogo', label: '站点 Logo', type: 'brandLogo', group: '站点与品牌' },
   { key: 'uploadMaxSizeMb', label: '单文件上传上限（MB）', type: 'number', min: 1, max: 100, group: '站点与附件' },
   { key: 'allowedFileTypes', label: '允许的文件类型', type: 'array', allowed: ['pdf', 'jpg', 'png'], minItems: 1, group: '站点与附件' },

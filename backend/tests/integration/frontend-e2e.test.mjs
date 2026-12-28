@@ -34,7 +34,7 @@ try {
   await page.goto(BASE + '/#/login', { waitUntil: 'networkidle' })
 
   // 1. 登录页无演示账号表格、无注册入口
-  ck('登录页标题', (await page.title()).includes('企业凭证台账管理系统'))
+  ck('登录页标题', (await page.title()) === '登录 · CertiMax 企业凭证管理平台')
   const body = await txt('.cm-login-card')
   const btnTexts = await page.locator('.cm-login-card button').allTextContents()
   ck('无注册/找回入口按钮', !btnTexts.some((t) => /注册|找回/.test(t)), btnTexts.join('|'))

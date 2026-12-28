@@ -31,14 +31,14 @@
           企业级凭证治理 · 全生命周期合规
         </div>
         <h2>凭证全生命周期管控<br /><span class="cm-login-accent">到期、续期、审计一站闭环</span></h2>
-        <p>统一登记资质、证书与平台账号，自动预警到期风险，续期任务与证据全程留痕。</p>
+        <p>统一登记资质、个人证书、CA 证书、平台账号与知识产权，自动预警到期风险，续期任务与证据全程留痕。</p>
 
         <div class="cm-login-features">
           <div class="cm-login-feature">
             <span class="cm-login-feature-icon"><el-icon :size="18"><Document /></el-icon></span>
             <div class="cm-login-feature-text">
-              <b>四类凭证统一台账</b>
-              <small>资质证照 · 个人证书 · CA 证书 · 平台账号 · 知识产权与授权许可</small>
+              <b>多类凭证统一台账</b>
+              <small>资质证照 · 个人证书 · CA 证书 · 平台账号 · 知识产权</small>
             </div>
           </div>
           <div class="cm-login-feature">

@@ -179,7 +179,7 @@ async function run() {
   const listAudit = (await admin.req('/api/audit?pageSize=100')).json.data.items
   ck('P3-03 审计列表 objectLabel 与 CSV 同源', listAudit.every((r) => !!r.objectLabel && !!r.createdAtLocal), JSON.stringify(listAudit[0]?.objectLabel))
   // 还原配置
-  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteNameZh', value: '企业凭证台账管理系统' }] } })
+  await admin.req('/api/config', { method: 'PUT', body: { changes: [{ key: 'siteNameZh', value: '企业凭证管理平台' }] } })
 
   console.log(`\n==== Alpha 13 后端修复回归：${pass} passed, ${fail} failed ====`)
   process.exit(fail ? 1 : 0)

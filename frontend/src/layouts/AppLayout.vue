@@ -38,8 +38,8 @@
       </el-scrollbar>
 
       <div v-if="user" class="cm-sidebar-user">
-        <div class="cm-sidebar-user-name">{{ user.name }}</div>
-        <div class="cm-sidebar-user-meta">{{ roleName }} · {{ scopeName }}</div>
+        <div class="cm-sidebar-user-name" :title="sidebarUserName">{{ sidebarUserName }}</div>
+        <div class="cm-sidebar-user-meta" :title="sidebarUserMeta">{{ sidebarUserMeta }}</div>
       </div>
     </aside>
 
@@ -67,8 +67,8 @@
 
           <el-dropdown v-if="user" trigger="click" popper-class="cm-user-menu-popper" @command="onUserCommand">
             <button type="button" class="cm-user-chip" aria-label="用户菜单">
-              <span class="cm-avatar">{{ user.name.slice(0, 1) }}</span>
-              <span class="cm-user-name">{{ user.name }}</span>
+              <span class="cm-avatar">{{ sidebarUserName.slice(0, 1) }}</span>
+              <span class="cm-user-name">{{ sidebarUserName }}</span>
               <el-tag size="small" effect="plain">{{ roleName }}</el-tag>
               <el-icon><ArrowDown /></el-icon>
             </button>
@@ -178,6 +178,14 @@ const router = useRouter()
 const user = computed(() => session.user)
 const roleName = computed(() => session.roleName)
 const scopeName = computed(() => session.scopeName)
+// 姓名与角色名称相同或姓名为空时，第一行回退显示登录账号，避免两行重复或空洞
+const sidebarUserName = computed(() => {
+  const name = String(user.value?.name || '').trim()
+  const account = String(user.value?.account || '').trim()
+  if (name && name !== roleName.value) return name
+  return account || name || '—'
+})
+const sidebarUserMeta = computed(() => `${roleName.value || '—'} · ${scopeName.value || '—'}`)
 
 const allow = (perm) => [].concat(perm).some((p) => session.hasPermission(p))
 
@@ -434,12 +442,18 @@ onBeforeUnmount(() => {
 .cm-sidebar-user-name {
   color: #fff;
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cm-sidebar-user-meta {
   font-size: 12px;
   color: #8fa0ba;
   margin-top: 2px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cm-main {

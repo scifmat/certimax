@@ -37,7 +37,7 @@ const PAGES = [
   ['#/system/audit-logs', '审计日志查看'],
   ['#/system/backups', '数据备份管理']
 ]
-const titleOk = (pageTitle) => documentTitle => documentTitle.includes(pageTitle) && documentTitle.includes('CertiMax') && documentTitle.includes('企业凭证台账管理系统')
+const titleOk = (pageTitle) => documentTitle => documentTitle === `${pageTitle} · CertiMax 企业凭证管理平台`
 
 try {
   // ---------- 登录页未登录品牌信息 ----------
@@ -45,7 +45,7 @@ try {
   await page.waitForTimeout(500)
   const brandPub = await api('/branding')
   const loginBrandText = (await txt('.cm-login-brand-text')).replace(/\s+/g, ' ')
-  ck('登录页未登录读取公开品牌接口', brandPub.status === 200 && loginBrandText.includes('CertiMax') && loginBrandText.includes('企业凭证台账管理系统'),
+  ck('登录页未登录读取公开品牌接口', brandPub.status === 200 && loginBrandText.includes('CertiMax') && loginBrandText.includes('企业凭证管理平台'),
     `pub=${JSON.stringify(brandPub.data)} login=${loginBrandText}`)
   ck('登录页 favicon 指向品牌 Logo 接口', (await page.locator('link[rel~="icon"]').getAttribute('href') || '').includes('/api/branding/logo'),
     await page.locator('link[rel~="icon"]').getAttribute('href'))
@@ -59,7 +59,7 @@ try {
     await goto(page, hash)
     const header = await txt('.el-page-header__title, .cm-page-header h1, .cm-page-header')
     const docTitle = await page.title()
-    ck(`页面 ${name} 标题与 document.title 一致`, header.includes(name) && docTitle.includes(name) && docTitle.includes('CertiMax') && docTitle.includes('企业凭证台账管理系统'),
+    ck(`页面 ${name} 标题与 document.title 一致`, header.includes(name) && docTitle === `${name} · CertiMax 企业凭证管理平台`,
       `header=${header.slice(0, 60)} title=${docTitle}`)
   }
 
@@ -116,7 +116,7 @@ try {
 
   // ---------- 恢复默认名称 + 接口失败回退 ----------
   await enRow.locator('.cfg-control input').first().fill('CertiMax')
-  await zhRow.locator('.cfg-control input').first().fill('企业凭证台账管理系统')
+  await zhRow.locator('.cfg-control input').first().fill('企业凭证管理平台')
   await page.getByRole('button', { name: /保存（/ }).click()
   await page.waitForTimeout(600)
   await page.locator('.cm-user-chip').first().click(); await page.waitForTimeout(200)
@@ -125,7 +125,7 @@ try {
   await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
   await page.waitForTimeout(500)
   const fallbackBrand = (await txt('.cm-login-brand-text')).replace(/\s+/g, ' ')
-  ck('公开品牌接口失败时回退默认品牌且不阻塞登录页', fallbackBrand.includes('CertiMax') && fallbackBrand.includes('企业凭证台账管理系统'), fallbackBrand)
+  ck('公开品牌接口失败时回退默认品牌且不阻塞登录页', fallbackBrand.includes('CertiMax') && fallbackBrand.includes('企业凭证管理平台'), fallbackBrand)
   await uiLogin(page, 'admin', ADMIN_PWD)
   ck('接口失败回退后仍可正常登录', page.url().includes('dashboard'), page.url())
   await page.unroute('**/api/branding')

@@ -1,11 +1,12 @@
 // 全局品牌状态：登录前与登录后共用公开接口 GET /api/branding，失败回退默认品牌，不阻塞登录。
-// document.title 统一规则：有页面标题时「页面名 · 英文名 · 中文名」，无页面标题时「英文名 · 中文名」。
+// document.title 统一规则：有页面标题时「页面名 · 英文名 中文名」，无页面标题时「英文名 中文名」。
+// 示例：登录 · CertiMax 企业凭证管理平台 / 凭证台账 · CertiMax 企业凭证管理平台
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
 const DEFAULTS = {
   nameEn: 'CertiMax',
-  nameZh: '企业凭证台账管理系统',
+  nameZh: '企业凭证管理平台',
   logoUrl: '/api/branding/logo',
   logoVersion: 'default',
   logoMime: 'image/png',
@@ -23,7 +24,7 @@ export const useBrandStore = defineStore('brand', () => {
 
   // 版本参数确保配置 Logo 后当前页与刷新后的 favicon/图片缓存即时失效
   const resolvedLogo = computed(() => `${logoUrl.value || defaultLogoUrl.value}?v=${encodeURIComponent(logoVersion.value)}`)
-  const fullTitle = computed(() => `${nameEn.value} · ${nameZh.value}`)
+  const fullTitle = computed(() => `${nameEn.value} ${nameZh.value}`)
 
   function applyTitle(routeTitle = '') {
     document.title = routeTitle ? `${routeTitle} · ${fullTitle.value}` : fullTitle.value

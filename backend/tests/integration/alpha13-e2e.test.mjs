@@ -283,7 +283,7 @@ try {
   ck('P3-03 CSV 敏感授权操作对象含角色名', rowsCsv.some((c) => c[3].includes('角色：')), rowsCsv.map((c) => c[3]).slice(0, 2).join(' | '))
   await goto('#/system/configs')
   await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteNameZh', value: 'A13审计对象测试站点' }] }) })
-  await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteNameZh', value: '企业凭证台账管理系统' }] }) })
+  await api('/config', { method: 'PUT', body: JSON.stringify({ changes: [{ key: 'siteNameZh', value: '企业凭证管理平台' }] }) })
   await page.waitForTimeout(350)
   const csvCfg = await page.evaluate(async () => {
     const res = await fetch('/api/audit/export?action=CONFIG_UPDATE', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })

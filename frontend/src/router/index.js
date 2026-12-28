@@ -126,7 +126,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  // 统一由品牌状态维护 document.title：页面名 · 英文名 · 中文名
+  // 统一由品牌状态维护 document.title：页面名 · 英文名 中文名
   useBrandStore().applyTitle(to.meta.title)
 })
 

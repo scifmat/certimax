@@ -30,7 +30,8 @@ export function listConfigs() {
       key: spec.key, label: spec.label, group: spec.group, type: spec.type,
       value, min: spec.min, max: spec.max, minLength: spec.minLength, maxLength: spec.maxLength,
       allowed: spec.allowed, minItems: spec.minItems,
-      description: row.description || spec.label,
+      // 配置说明以代码元数据为准（随版本同步），旧库 description 仅作兜底
+      description: spec.description || row.description || spec.label,
       updatedAt: row.updated_at || null
     }
   })

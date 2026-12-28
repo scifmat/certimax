@@ -9,7 +9,7 @@ import { Err } from '../../utils/response.js'
 import { updateConfigs } from '../config/service.js'
 
 const DEFAULT_NAME_EN = 'CertiMax'
-const DEFAULT_NAME_ZH = '企业凭证台账管理系统'
+const DEFAULT_NAME_ZH = '企业凭证管理平台'
 const DEFAULT_LOGO = '/logo.png'
 const MAX_LOGO_BYTES = 1024 * 1024
 const MIME_TO_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }

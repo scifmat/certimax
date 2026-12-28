@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/scifmat/certimax/actions/workflows/ci.yml/badge.svg)](https://github.com/scifmat/certimax/actions/workflows/ci.yml)
 
-CertiMax 是一个单机部署的企业凭证台账管理系统，统一管理**资质证照、员工个人证书、CA 数字证书、平台账号凭据**四类凭证，覆盖到期预警、站内通知、续期工作流、敏感信息保险库与全量审计。
+CertiMax 是一个单机部署的企业凭证台账管理系统，统一管理**资质证照、员工个人证书、CA 数字证书、平台账号凭据、知识产权与授权许可**五类凭证，覆盖到期预警、站内通知、续期工作流、敏感信息保险库与全量审计。
 
 - **技术栈**：Vue 3 + Vite + Element Plus + ECharts（前端），Express 4 + SQLite + Better-SQLite3（后端），Node.js 22 LTS，单进程、零外部服务依赖。
 - **当前版本**：见根目录 [`VERSION`](VERSION)（发布时单点维护；前端展示与 `package.json` 由 `node scripts/version.mjs --sync` 同步）。
@@ -11,7 +11,7 @@ CertiMax 是一个单机部署的企业凭证台账管理系统，统一管理**
 
 ## 核心能力
 
-- 四类凭证台账：动态字段、条件必填、唯一性校验、生命周期与归档、变更历史、数据范围（全部/本部门树/仅本人）。
+- 多类凭证台账：动态字段、条件必填、唯一性校验、生命周期与归档、变更历史、数据范围（全部/本部门树/仅本人）。
 - 附件（类型/大小/数量校验、预览下载、软删除）、敏感信息（AES-256-GCM 加密、掩码、二次确认查看、独立锁定、审计）。
 - 到期预警（五级：提醒/关注/警告/紧急/已过期）、站内通知、去重/静默/未响应升级、工作台聚合与图表。
 - 续期工作流：状态机、证据上传、完成回写到期日、改派/退回/取消、逾期通知、批量创建。
@@ -69,7 +69,7 @@ rm -rf data-dev
 CERTIMAX_DATA_DIR=./data-dev CERTIMAX_BOOTSTRAP_DIR=./data-dev/bootstrap node scripts/seed-dev.mjs
 ```
 
-该脚本写入四类凭证（19 条）、多状态续期任务、通知、审计、加密敏感信息与附件；演示账号 `admin` / `DZUemth324*@`
+该脚本写入多类演示凭证（19 条）、多状态续期任务、通知、审计、加密敏感信息与附件；演示账号 `admin` / `DZUemth324*@`
 （首次登录不强制改密）。本地一键启动器默认使用 `backend/data-dev`（若存在），从而直接展示数据；
 显式设置 `CERTIMAX_DATA_DIR` 可覆盖（测试/CI 始终使用独立临时目录）。
 
