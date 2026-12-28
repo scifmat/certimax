@@ -179,10 +179,11 @@ export function validateCredential(form, { users, credentials, mode }) {
   if (tags.length > 10) errors.tags = '标签最多 10 个'
   else if (tags.some((t) => String(t).length > 20)) errors.tags = '单个标签不能超过 20 字符'
 
-  // 分类扩展字段的条件必填
+  // 分类扩展字段的条件必填（支持按二级分类与同表单关联字段）
   for (const f of EXTENSION_FIELDS[form.category] || []) {
     let need = !!f.required
-    if (f.requiredWhen && f.requiredWhen.subcategory) need = need || form.subcategory === f.requiredWhen.subcategory
+    if (f.requiredWhen?.subcategory) need = need || form.subcategory === f.requiredWhen.subcategory
+    if (f.requiredWhen?.field) need = need || form[f.requiredWhen.field] === f.requiredWhen.value
     if (need && isBlank(form[f.key])) errors[f.key] = `${f.label}为必填项`
   }
 
@@ -212,7 +213,8 @@ export function validateCredential(form, { users, credentials, mode }) {
 
   if (form.cost !== null && form.cost !== undefined && form.cost !== '') {
     const n = Number(form.cost)
-    if (Number.isNaN(n) || n < 0) errors.cost = '费用必须为不小于 0 的数字'
+    if (!Number.isFinite(n) || n < 0) errors.cost = '费用必须为不小于 0 的数字'
+    else if (Math.abs(Math.round(n * 100) - n * 100) > 1e-6) errors.cost = '费用最多保留两位小数'
   }
 
   return errors

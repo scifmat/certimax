@@ -2,11 +2,12 @@
 import { getDb } from '../../db/index.js'
 import {
   SUBCATEGORIES, EDUCATION_LEVELS, CE_STATUS, ACCOUNT_TYPES, PERMISSION_LEVELS,
-  EXTENSION_FIELDS
+  EXTENSION_FIELDS, FIELD_LABEL, KEY_CUSTODY, IP_RIGHT_TYPES, LICENSE_TYPES
 } from './constants.js'
 import { isValidDate } from './date.js'
 
 const blank = (v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
+const labelOf = (key) => FIELD_LABEL[key] || key
 
 /** 疑似把 PIN 明文填进存放位置提示（4.5）：≤8 位纯数字 */
 export function isSuspiciousPinHint(v) {
@@ -15,7 +16,7 @@ export function isSuspiciousPinHint(v) {
 
 /**
  * 校验凭证表单。返回 { field: message } 错误对象，空对象表示通过。
- * @param form 已归一化的凭证对象（数据库列名）
+ * @param form 已归一化的凭证对象（数据库列名，费用为整数分）
  * @param opts { mode: 'create'|'edit', excludeId }
  */
 export function validateCredential(form, { mode = 'create', excludeId = null } = {}) {
@@ -65,22 +66,26 @@ export function validateCredential(form, { mode = 'create', excludeId = null } =
   }
   if (form.silence_until && !isValidDate(form.silence_until)) errors.silence_until = '静默截止日期格式应为 YYYY-MM-DD'
 
-  // 分类扩展字段条件必填（4.5）
+  // 分类扩展字段条件必填（4.5）：报错统一使用中文标签
   for (const key of EXTENSION_FIELDS[form.category] || []) {
     const need = ({
       holder_name: form.category === 'PERSONAL',
       education_level: form.category === 'PERSONAL' && form.subcategory === 'EDUCATION',
       ca_brand: form.category === 'CA',
       certificate_serial: form.category === 'CA',
-      private_key_location: form.category === 'CA',
+      private_key_location: form.category === 'CA' && form.key_custody === '自管',
       covered_domains: form.category === 'CA' && form.subcategory === 'SSL_TLS',
       platform_name: form.category === 'PLATFORM',
       account_identifier: form.category === 'PLATFORM',
       account_type: form.category === 'PLATFORM',
       account_owner_user_id: form.category === 'PLATFORM',
-      permission_level: form.category === 'PLATFORM'
+      permission_level: form.category === 'PLATFORM',
+      ip_registration_no: form.category === 'INTELLECTUAL_PROPERTY' && form.subcategory === 'IP_RIGHT',
+      ip_type: form.category === 'INTELLECTUAL_PROPERTY' && form.subcategory === 'IP_RIGHT',
+      licensor_name: form.category === 'INTELLECTUAL_PROPERTY' && form.subcategory === 'LICENSE_GRANT',
+      license_scope: form.category === 'INTELLECTUAL_PROPERTY' && form.subcategory === 'LICENSE_GRANT'
     })[key]
-    if (need && blank(form[key])) errors[key] = `${key}为必填项`
+    if (need && blank(form[key])) errors[key] = `${labelOf(key)}为必填项`
   }
 
   // 枚举值（4.4）
@@ -90,6 +95,14 @@ export function validateCredential(form, { mode = 'create', excludeId = null } =
   if (form.permission_level && !PERMISSION_LEVELS.includes(form.permission_level)) errors.permission_level = '权限级别取值无效'
   if (form.category === 'PERSONAL' && form.continuing_education_required && form.continuing_education_status === '不适用') {
     errors.continuing_education_status = '需要继续教育时，状态不得为"不适用"'
+  }
+  if (form.category === 'CA' && form.key_custody && !KEY_CUSTODY.includes(form.key_custody)) {
+    errors.key_custody = '私钥保管方式取值无效'
+  }
+  if (form.category === 'INTELLECTUAL_PROPERTY' && form.ip_type) {
+    const allowed = form.subcategory === 'LICENSE_GRANT' ? LICENSE_TYPES
+      : form.subcategory === 'IP_RIGHT' ? IP_RIGHT_TYPES : [...IP_RIGHT_TYPES, ...LICENSE_TYPES]
+    if (!allowed.includes(form.ip_type)) errors.ip_type = '知识产权/许可类型取值无效'
   }
 
   // CA 专项校验（4.5）
@@ -104,7 +117,10 @@ export function validateCredential(form, { mode = 'create', excludeId = null } =
       if (form[d] && !isValidDate(form[d])) errors[d] = '日期格式应为 YYYY-MM-DD'
     }
     if (form.cost_cents !== null && form.cost_cents !== undefined && (!Number.isInteger(form.cost_cents) || form.cost_cents < 0)) {
-      errors.cost_cents = '费用必须是不小于 0 的整数（分）'
+      errors.cost_cents = '费用必须是不小于 0 的金额（元，最多两位小数）'
+    } else if (form.cost_yuan !== undefined && Number.isFinite(form.cost_yuan)
+      && Math.abs(Math.round(form.cost_yuan * 100) - form.cost_yuan * 100) > 1e-6) {
+      errors.cost_cents = '费用必须是不小于 0 的金额（元，最多两位小数）'
     }
   }
 

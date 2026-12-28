@@ -45,7 +45,16 @@ export const TEMPLATE_COLUMNS = [
   { key: 'permissionLevel', label: '权限级别', example: '' },
   { key: 'mfaEnabled', label: '多因素认证', example: '' },
   { key: 'lastPasswordChange', label: '上次改密日期', example: '' },
-  { key: 'accountOwnerUserName', label: '账号责任人', example: '' }
+  { key: 'accountOwnerUserName', label: '账号责任人', example: '' },
+  // 010 新增列：仅追加，不重命名、不提高必填，旧模板仍可通过
+  { key: 'keyCustody', label: '私钥保管方式', example: '' },
+  { key: 'ipRegistrationNo', label: '注册/申请/授权编号', example: '' },
+  { key: 'ipType', label: '知识产权/许可类型', example: '' },
+  { key: 'rightHolder', label: '权利人', example: '' },
+  { key: 'jurisdiction', label: '国家/地区', example: '' },
+  { key: 'licensorName', label: '许可方', example: '' },
+  { key: 'licenseScope', label: '授权内容', example: '' },
+  { key: 'licenseRegion', label: '授权地域', example: '' }
 ]
 
 export const LABEL_TO_KEY = Object.fromEntries(TEMPLATE_COLUMNS.map((c) => [c.label, c.key]))
@@ -67,7 +76,10 @@ export const IMPORT_FIELD_MAP = {
   platformName: 'platform_name', accountIdentifier: 'account_identifier', accountType: 'account_type',
   loginUrl: 'login_url', registrationInfo: 'registration_info', associatedPhone: 'associated_phone',
   associatedEmail: 'associated_email', permissionLevel: 'permission_level', mfaEnabled: 'mfa_enabled',
-  lastPasswordChange: 'last_password_change'
+  lastPasswordChange: 'last_password_change',
+  keyCustody: 'key_custody', ipRegistrationNo: 'ip_registration_no', ipType: 'ip_type',
+  rightHolder: 'right_holder', jurisdiction: 'jurisdiction', licensorName: 'licensor_name',
+  licenseScope: 'license_scope', licenseRegion: 'license_region'
 }
 
 export const BOOL_KEYS = ['isLongTerm', 'continuingEducationRequired', 'autoRenewal', 'mfaEnabled']
@@ -99,7 +111,11 @@ export const EXPORT_COLUMNS = [
   { key: 'associatedPhone', label: '绑定手机' }, { key: 'associatedEmail', label: '绑定邮箱' },
   { key: 'permissionLevel', label: '权限级别' }, { key: 'mfaEnabled', label: '多因素认证' },
   { key: 'lastPasswordChange', label: '上次改密日期' }, { key: 'accountOwnerUserName', label: '账号责任人' },
-  { key: 'secretText', label: '密码 / PIN' }, { key: 'filesText', label: '附件清单' }
+  { key: 'secretText', label: '密码 / PIN' }, { key: 'filesText', label: '附件清单' },
+  { key: 'keyCustody', label: '私钥保管方式' }, { key: 'ipRegistrationNo', label: '注册/申请/授权编号' },
+  { key: 'ipType', label: '知识产权/许可类型' }, { key: 'rightHolder', label: '权利人' },
+  { key: 'jurisdiction', label: '国家/地区' }, { key: 'licensorName', label: '许可方' },
+  { key: 'licenseScope', label: '授权内容' }, { key: 'licenseRegion', label: '授权地域' }
 ]
 
 export const MAX_IMPORT_ROWS = 2000

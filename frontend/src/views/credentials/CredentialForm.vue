@@ -26,12 +26,9 @@
     />
 
     <el-form label-width="170px" @submit.prevent>
-      <template v-for="(f, idx) in formFields" :key="f.key">
-        <el-divider v-if="idx === commonFieldCount" content-position="left">
-          分类扩展字段（{{ CATEGORY_LABEL[form.category] || '未选择分类' }}）
-        </el-divider>
-
-        <el-form-item :label="f.label" :error="errors[f.key]" :required="isRequired(f)">
+      <template v-for="f in formFields" :key="f.key || f.label">
+        <el-divider v-if="f.divider" content-position="left">{{ f.label }}</el-divider>
+        <el-form-item v-else :label="f.label" :error="errors[f.key]" :required="isRequired(f)">
           <!-- 人员：归属人 / 保管人 / 账号责任人 -->
           <template v-if="f.type === 'user'">
             <el-select
@@ -167,7 +164,7 @@ import { ElMessage } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { credentialsApi } from '@/api/credentials'
 import { refApi } from '@/api/ref'
-import { COMMON_FIELDS, EXTENSION_FIELDS, CATEGORIES, SUBCATEGORIES, CATEGORY_LABEL } from '@/utils/constants'
+import { COMMON_FIELDS, EXTENSION_FIELDS, EXTENSION_GROUPS, CATEGORIES, SUBCATEGORIES, CATEGORY_LABEL, IP_RIGHT_TYPES, LICENSE_TYPES } from '@/utils/constants'
 import { validateCredential } from '@/utils/rules'
 import { showFirstError } from '@/utils/feedback'
 import { formatUserName } from '@/utils/user-format'
@@ -200,8 +197,30 @@ const deptHint = ref('')
 
 const isEdit = computed(() => !!props.credentialId)
 const drawerTitle = computed(() => (isEdit.value ? '编辑凭证' : '新建凭证'))
-const commonFieldCount = COMMON_FIELDS.length
-const formFields = computed(() => [...COMMON_FIELDS, ...(EXTENSION_FIELDS[form.value.category] || [])])
+// 按分类扩展字段分组渲染；when.subcategory 收窄二级相关分组，已停用字段不在表单展示
+const extensionGroups = computed(() => {
+  const cat = form.value.category
+  const defs = EXTENSION_FIELDS[cat] || []
+  const byKey = new Map(defs.map((f) => [f.key, f]))
+  const used = new Set()
+  const groups = []
+  for (const g of EXTENSION_GROUPS[cat] || []) {
+    if (g.when?.subcategory && form.value.subcategory !== g.when.subcategory) continue
+    const fields = g.keys.map((k) => byKey.get(k)).filter((f) => f && !f.deprecated)
+    for (const f of fields) used.add(f.key)
+    if (fields.length) groups.push({ title: g.title, fields })
+  }
+  const rest = defs.filter((f) => !used.has(f.key) && !f.deprecated)
+  if (rest.length) groups.push({ title: '其他扩展字段', fields: rest })
+  return groups
+})
+const formFields = computed(() => [
+  ...COMMON_FIELDS,
+  ...extensionGroups.value.flatMap((g) => [
+    { divider: true, label: `${g.title} · 分类扩展字段（${CATEGORY_LABEL[form.value.category] || '未选择分类'}）` },
+    ...g.fields
+  ])
+])
 
 const deptOptions = computed(() => deptList.value || [])
 
@@ -299,7 +318,10 @@ const CAMEL_TO_SNAKE = {
   pinPasswordHint:'pin_password_hint', platformName:'platform_name', accountIdentifier:'account_identifier',
   accountType:'account_type', loginUrl:'login_url', registrationInfo:'registration_info',
   associatedPhone:'associated_phone', associatedEmail:'associated_email', permissionLevel:'permission_level',
-  mfaEnabled:'mfa_enabled', lastPasswordChange:'last_password_change'
+  mfaEnabled:'mfa_enabled', lastPasswordChange:'last_password_change',
+  keyCustody:'key_custody', ipRegistrationNo:'ip_registration_no', ipType:'ip_type',
+  rightHolder:'right_holder', jurisdiction:'jurisdiction', licensorName:'licensor_name',
+  licenseScope:'license_scope', licenseRegion:'license_region'
 }
 
 async function initForm() {
@@ -342,15 +364,20 @@ watch(
 )
 
 function isRequired(f) {
+  if (f.divider) return false
   if (f.key === 'expiryDate') return !form.value.isLongTerm
   if (f.required) return true
-  if (f.requiredWhen && f.requiredWhen.subcategory) return form.value.subcategory === f.requiredWhen.subcategory
-  return false
+  if (f.requiredWhen?.subcategory && form.value.subcategory !== f.requiredWhen.subcategory) return false
+  if (f.requiredWhen?.field) return form.value[f.requiredWhen.field] === f.requiredWhen.value
+  return !!f.requiredWhen?.subcategory
 }
 
 function selectOptions(f) {
   if (f.key === 'category') return CATEGORIES.map((c) => ({ value: c.value, label: c.label }))
   if (f.key === 'subcategory') return SUBCATEGORIES[form.value.category] || []
+  if (f.optionsFn === 'ipTypeOptions') {
+    return (form.value.subcategory === 'LICENSE_GRANT' ? LICENSE_TYPES : IP_RIGHT_TYPES).map((o) => ({ value: o, label: o }))
+  }
   return (f.options || []).map((o) => ({ value: o, label: o }))
 }
 
@@ -388,6 +415,9 @@ function revalidate() {
 
 function onFieldChange(key) {
   if (key === 'category') onCategoryChange()
+  if (key === 'subcategory' && form.value.category === 'INTELLECTUAL_PROPERTY' && form.value.ipType) {
+    form.value.ipType = ''
+  }
   clearError(key)
   revalidate()
 }

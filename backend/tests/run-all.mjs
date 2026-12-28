@@ -214,7 +214,7 @@ async function main() {
     console.log('CI 模式：跳过交付库校验（CI 不持有本地交付库）')
   }
 
-  const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2', 'alpha13', 'alpha14', 'alpha15']
+  const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2', 'alpha13', 'alpha14', 'alpha15', 'alpha17']
     : phaseArg === 'ci' ? ['ci'] : phaseArg === 'e2e' ? ['e2e'] : [phaseArg]
   try {
     if (phases.includes('1')) {
@@ -275,6 +275,11 @@ async function main() {
     await runBuild()
     await runScenario({ name: 'alpha15-e2e', testFile: 'tests/integration/alpha15-e2e.test.mjs', needsFrontend: true, adminPwd: 'Alpha15@Root2026!' })
   }
+  if (phases.includes('alpha17')) {
+    await runScenario({ name: 'alpha17-category', testFile: 'tests/integration/alpha17-category.test.mjs' })
+    await runBuild()
+    await runScenario({ name: 'alpha17-e2e', testFile: 'tests/integration/alpha17-e2e.test.mjs', needsFrontend: true, adminPwd: 'A17Web@Root2026!' })
+  }
   if (phases.includes('e2e')) {
     // 仅浏览器 E2E 场景（CI 独立 job 使用）；需前端 dev + Chromium（CHROME_PATH 可覆盖）
     await runScenario({ name: 'e2e-phase1', testFile: 'tests/integration/frontend-e2e.test.mjs', needsFrontend: true })
@@ -291,6 +296,7 @@ async function main() {
     await runScenario({ name: 'e2e-alpha14-ratelimit', testFile: 'tests/integration/alpha14-ratelimit-e2e.test.mjs', needsFrontend: true,
       backendEnv: { CERTIMAX_LOGIN_RATE_LIMIT: '1', CERTIMAX_LOGIN_RATE_WINDOW_MS: '6000' } })
     await runScenario({ name: 'e2e-alpha15', testFile: 'tests/integration/alpha15-e2e.test.mjs', needsFrontend: true, adminPwd: 'Alpha15@Root2026!' })
+    await runScenario({ name: 'e2e-alpha17', testFile: 'tests/integration/alpha17-e2e.test.mjs', needsFrontend: true, adminPwd: 'A17Web@Root2026!' })
   }
   if (phases.includes('ci')) {
     // 后端可重复集成测试：不含浏览器 E2E、不依赖本地交付库
@@ -313,6 +319,7 @@ async function main() {
     await runScenario({ name: 'ci-alpha14-ratelimit', testFile: 'tests/integration/alpha14-ratelimit.test.mjs',
       backendEnv: { CERTIMAX_LOGIN_RATE_LIMIT: '1', CERTIMAX_LOGIN_RATE_WINDOW_MS: '3000' } })
     await runScenario({ name: 'ci-alpha15-fixes', testFile: 'tests/integration/alpha15-fixes.test.mjs' })
+    await runScenario({ name: 'ci-alpha17-category', testFile: 'tests/integration/alpha17-category.test.mjs' })
   }
   } finally {
     await stopAll()

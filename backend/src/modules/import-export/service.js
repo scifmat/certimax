@@ -8,7 +8,12 @@ import { config } from '../../config/index.js'
 import { Err } from '../../utils/response.js'
 import { credentialScope, deptTreeIds } from '../../middleware/scope.js'
 import { validateCredential } from '../credentials/validate.js'
-import { CATEGORY_LABEL, SUBCATEGORY_LABEL, SUBCATEGORIES, EDUCATION_LEVELS, CE_STATUS, ACCOUNT_TYPES, PERMISSION_LEVELS, CURRENCIES, ALL_CRED_FIELDS } from '../credentials/constants.js'
+import {
+  CATEGORY_LABEL, SUBCATEGORY_LABEL, SUBCATEGORIES, ACTIVE_SUBCATEGORIES,
+  LEGACY_CATEGORY_LABEL, LEGACY_SUBCATEGORY_LABEL, SUBCATEGORY_MERGE, DEPRECATED_FIELDS,
+  EDUCATION_LEVELS, CE_STATUS, ACCOUNT_TYPES, PERMISSION_LEVELS, CURRENCIES,
+  KEY_CUSTODY, IP_TYPES, ALL_CRED_FIELDS
+} from '../credentials/constants.js'
 import { isValidDate, todayLocal, daysLeft } from '../credentials/date.js'
 import { credentialState } from '../credentials/state.js'
 import { openTaskIdsAll } from '../renewals/service.js'
@@ -56,26 +61,37 @@ export function buildTemplateWorkbook() {
     let tip = ''
     if (c.key === 'isLongTerm') tip = '填“是”时到期日期必须为空'
     else if (c.key === 'tags') tip = '多个标签用分号分隔，最多 10 个'
-    else if (c.key === 'privateKeyLocation') tip = '只填写存放位置，禁止填写私钥内容'
+    else if (c.key === 'cost') tip = '单位：元（最多两位小数），系统自动换算为分存储'
+    else if (DEPRECATED_FIELDS.has(c.key)) tip = '已停用（仅兼容旧模板），不建议填写'
+    else if (c.key === 'keyCustody') tip = 'CA 数字证书适用；选“自管”时私钥/Key存放位置必填'
+    else if (c.key === 'privateKeyLocation') tip = '只填写存放位置，禁止填写私钥内容；私钥保管方式为“自管”时必填'
     else if (c.key === 'pinPasswordHint') tip = '只填写存放位置，不得填写口令明文'
+    else if (c.key === 'ipType') tip = '知识产权与授权许可适用：权利证书填商标/专利/软件著作权/作品著作权/其他；授权许可填品牌授权/技术授权/渠道授权/特许经营/软件许可/其他'
+    else if (c.key === 'ipRegistrationNo') tip = '权利证书（注册号/申请号）必填；授权许可可填授权编号'
+    else if (c.key === 'licensorName' || c.key === 'licenseScope') tip = '授权许可（LICENSE_GRANT）必填'
     help.addRow([c.label, c.required ? '必填' : '选填', tip, c.example])
   }
   help.addRow([])
   help.addRow(['说明', '模板不包含密码、PIN 等敏感字段，导入后由授权人员单独录入。', '', ''])
   help.addRow(['说明', '日期格式 YYYY-MM-DD；归属人/保管人/账号责任人填写系统中的姓名。', '', ''])
   help.addRow(['说明', '归属部门留空时默认取归属人所在部门。', '', ''])
+  help.addRow(['说明', '旧版带 A./B./C./D. 前缀的一级分类名称与旧二级分类名称仍兼容导入。', '', ''])
+  help.addRow(['说明', '原“第三方服务账号”（THIRD_PARTY）已合并到“业务 / 云平台”，导入时自动映射；历史记录保留原显示。', '', ''])
 
   const enums = wb.addWorksheet('枚举取值')
   enums.addRow(['枚举项', '可选值'])
   enums.addRow(['一级分类', Object.values(CATEGORY_LABEL).join(' / ')])
-  for (const [code, subs] of Object.entries(SUBCATEGORIES)) {
+  for (const [code, subs] of Object.entries(ACTIVE_SUBCATEGORIES)) {
     enums.addRow([`二级分类（${CATEGORY_LABEL[code]}）`, subs.map((s) => SUBCATEGORY_LABEL[s]).join(' / ')])
   }
+  enums.addRow(['二级分类兼容', '第三方服务账号（已合并到业务 / 云平台，导入自动映射）'])
   enums.addRow(['账号类型', ACCOUNT_TYPES.join(' / ')])
   enums.addRow(['权限级别', PERMISSION_LEVELS.join(' / ')])
   enums.addRow(['学历层次', EDUCATION_LEVELS.join(' / ')])
   enums.addRow(['继续教育状态', CE_STATUS.join(' / ')])
   enums.addRow(['币种', CURRENCIES.join(' / ')])
+  enums.addRow(['私钥保管方式', KEY_CUSTODY.join(' / ')])
+  enums.addRow(['知识产权/许可类型', IP_TYPES.join(' / ')])
   enums.addRow(['是 / 否', '是 / 否'])
   return wb
 }
@@ -168,11 +184,16 @@ export async function validateImport(buffer, fileName, user) {
     }
     const reasons = []
 
-    // 分类：中文标签或编码均可
-    const cat = Object.entries(CATEGORY_LABEL).find(([, label]) => label === raw.category) || [raw.category]
-    const category = cat[0]
-    const subEntry = Object.entries(SUBCATEGORY_LABEL).find(([, label]) => label === raw.subcategory) || [raw.subcategory]
-    const subcategory = subEntry[0]
+    // 分类：中文标签、枚举编码、旧版带 A./B./C./D. 前缀名称均可；已合并二级自动映射
+    const rawCat = String(raw.category || '').trim()
+    const category = LEGACY_CATEGORY_LABEL[rawCat]
+      || Object.entries(CATEGORY_LABEL).find(([, label]) => label === rawCat)?.[0]
+      || rawCat
+    const rawSub = String(raw.subcategory || '').trim()
+    let subcategory = LEGACY_SUBCATEGORY_LABEL[rawSub]
+      || Object.entries(SUBCATEGORY_LABEL).find(([, label]) => label === rawSub)?.[0]
+      || rawSub
+    if (SUBCATEGORY_MERGE[subcategory]) subcategory = SUBCATEGORY_MERGE[subcategory]
     if (!CATEGORY_LABEL[category]) reasons.push(`一级分类“${raw.category || ''}”不在可选范围内`)
     else if (!SUBCATEGORIES[category]?.includes(subcategory)) reasons.push(`二级分类“${raw.subcategory || ''}”不属于${CATEGORY_LABEL[category]}`)
 
@@ -209,8 +230,13 @@ export async function validateImport(buffer, fileName, user) {
       const col = IMPORT_FIELD_MAP[key]
       if (form[col] && !isValidDate(form[col])) reasons.push(`${TEMPLATE_COLUMNS.find((c) => c.key === key)?.label || key}格式应为 YYYY-MM-DD`)
     }
-    if (form.cost_cents !== null && form.cost_cents !== undefined && (!Number.isFinite(form.cost_cents) || form.cost_cents < 0)) {
-      reasons.push('费用必须是不小于 0 的金额')
+    if (form.cost_cents !== null && form.cost_cents !== undefined) {
+      const n = Number(form.cost_cents)
+      if (!Number.isFinite(n) || n < 0 || Math.abs(Math.round(n * 100) - n * 100) > 1e-6) {
+        reasons.push('费用必须为不小于 0 的金额（元，最多两位小数）')
+      } else {
+        form.cost_cents = Math.round(n * 100)
+      }
     }
     // 同一文件内平台账号唯一性
     if (form.category === 'PLATFORM' && form.platform_name && form.account_identifier) {
@@ -420,6 +446,7 @@ export function prepareExportRows(user, query = {}) {
           break
         }
         case 'isLongTermText': v = c.is_long_term ? '是' : '否'; break
+        case 'cost': v = c.cost_cents === null || c.cost_cents === undefined ? '' : (Number(c.cost_cents) / 100).toFixed(2); break
         case 'tagsText': { try { v = (JSON.parse(c.tags || '[]') || []).join('；') } catch { v = '' } break }
         case 'secretText': v = MASKED; break
         case 'filesText': v = files.map((f) => f.file_name).join('；'); break

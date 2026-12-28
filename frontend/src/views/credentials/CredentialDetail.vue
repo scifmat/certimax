@@ -41,9 +41,15 @@
           </div></div>
         </el-tab-pane>
         <el-tab-pane :label="`分类扩展字段（${credential.categoryLabel}）`" name="ext">
-          <div class="cm-card"><div v-if="extFields.length" class="cm-kv">
-            <template v-for="f in extFields" :key="f.key"><div class="cm-k">{{ f.label }}</div><div class="cm-v">{{ f.value }}</div></template>
-          </div><div v-else class="cm-muted">该分类暂无扩展字段数据。</div></div>
+          <div v-if="extGroups.length" class="cm-card">
+            <div v-for="g in extGroups" :key="g.title" style="margin-bottom: 16px">
+              <div class="cm-section-title">{{ g.title }}</div>
+              <div class="cm-kv">
+                <template v-for="f in g.fields" :key="f.key"><div class="cm-k">{{ f.label }}</div><div class="cm-v">{{ f.value }}</div></template>
+              </div>
+            </div>
+          </div>
+          <div v-else class="cm-card"><div class="cm-muted">该分类暂无扩展字段数据。</div></div>
         </el-tab-pane>
         <el-tab-pane :label="`变更历史（${logs.length}）`" name="logs">
           <div class="cm-card"><el-table :data="logs" size="small" border empty-text="暂无变更记录">
@@ -109,7 +115,7 @@ import { useSessionStore } from '@/stores/session'
 import { credentialsApi } from '@/api/credentials'
 import { renewalsApi } from '@/api/renewals'
 import CreateTaskDialog from '@/views/renewals/components/CreateTaskDialog.vue'
-import { FIELD_LABEL, EXTENSION_FIELDS, CATEGORY_LABEL, SUBCATEGORY_LABEL } from '@/utils/constants'
+import { FIELD_LABEL, EXTENSION_FIELDS, EXTENSION_GROUPS, CATEGORY_LABEL, SUBCATEGORY_LABEL, fullSubcategoryLabel } from '@/utils/constants'
 const CHANGE_SOURCE_LABEL = { MANUAL: '手工', IMPORT: '导入', RENEWAL: '续期回写' }
 import { formatDateTime } from '@/utils/date'
 import PageHeader from '@/components/PageHeader.vue'
@@ -160,9 +166,10 @@ const toSnake = (s) => s.replace(/([A-Z])/g, '_$1').toLowerCase()
 const EXT_DB_KEY = { cost: 'cost_cents' }
 const displayValue = (key, v, extra = {}) => {
   if (v === null || v === undefined || v === '') return '—'
+  if (key === 'mfa_enabled') return v ? '是' : '否（未开启 MFA，存在风险）'
   if (BOOL_KEYS.has(key)) return v ? '是' : '否'
   if (key === 'category') return CATEGORY_LABEL[v] || v
-  if (key === 'subcategory') return SUBCATEGORY_LABEL[v] || v
+  if (key === 'subcategory') return fullSubcategoryLabel(v)
   if (key === 'lifecycle') return LIFECYCLE_LABEL[v] || v
   if (key === 'cost_cents') return `${(Number(v) / 100).toFixed(2)} ${extra.costCurrency || 'CNY'}`
   if (Array.isArray(v)) return v.join('、')
@@ -176,19 +183,32 @@ const basicFields = computed(() => !credential.value ? [] : BASIC_KEYS
     const v = displayKey ? credential.value[displayKey] : credential.value[k]
     return { key: k, label: FIELD_LABEL[k] || k, value: v === null || v === undefined || v === '' ? '—' : displayValue(k, v) }
   }))
-// 仅渲染当前分类定义的扩展字段（白名单），避免把 custodian_name / last_notify_at 等展示或元数据字段当扩展项显示
-const extFields = computed(() => {
+// 仅渲染当前分类定义的扩展字段（白名单），按分组展示；历史停用字段有值时单独展示
+const extGroups = computed(() => {
   if (!credential.value) return []
-  const defs = EXTENSION_FIELDS[credential.value.category] || []
-  const pairs = []
-  for (const f of defs) {
+  const cat = credential.value.category
+  const defs = EXTENSION_FIELDS[cat] || []
+  const byKey = new Map(defs.map((f) => [f.key, f]))
+  const used = new Set()
+  const fieldOf = (f) => {
     const dbKey = EXT_DB_KEY[f.key] || toSnake(f.key)
     const nameKey = NAME_KEYS[dbKey]
     const raw = nameKey ? credential.value[nameKey] : credential.value[dbKey]
-    if (raw === null || raw === undefined || raw === '') continue
-    pairs.push({ key: dbKey, label: f.label, value: displayValue(dbKey, raw, { costCurrency: credential.value.cost_currency }) })
+    if (raw === null || raw === undefined || raw === '') return null
+    return { key: dbKey, label: f.label, value: displayValue(dbKey, raw, { costCurrency: credential.value.cost_currency }) }
   }
-  return pairs
+  const result = []
+  for (const g of EXTENSION_GROUPS[cat] || []) {
+    if (g.when?.subcategory && credential.value.subcategory !== g.when.subcategory) continue
+    for (const k of g.keys) used.add(k)
+    const fields = g.keys.map((k) => byKey.get(k)).filter((f) => f && !f.deprecated).map(fieldOf).filter(Boolean)
+    if (fields.length) result.push({ title: g.title, fields })
+  }
+  const rest = defs.filter((f) => !used.has(f.key) && !f.deprecated).map(fieldOf).filter(Boolean)
+  if (rest.length) result.push({ title: '其他扩展字段', fields: rest })
+  const legacy = defs.filter((f) => f.deprecated).map(fieldOf).filter(Boolean)
+  if (legacy.length) result.push({ title: '历史兼容字段', fields: legacy })
+  return result
 })
 
 async function loadAll() {

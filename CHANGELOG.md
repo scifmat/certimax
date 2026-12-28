@@ -9,6 +9,38 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.17] - 2026-12-28
+
+分类与扩展字段增强 + 相关缺陷修复（Step 1–3 合并发布）。
+
+### Added
+
+- **新增一级分类「知识产权与授权许可」`INTELLECTUAL_PROPERTY` 与 2 个二级**：`IP_RIGHT` 权利证书（商标/专利/软著/著作权登记）、`LICENSE_GRANT` 授权许可（品牌/技术/渠道/特许经营/软件许可）；支持到期预警、续期、筛选、导出与批量操作。
+- **分类扩展字段增强**：新增 `key_custody`（私钥保管方式：自管 / 第三方托管 / 无私钥）与 IP 专属 7 个结构化列（`ip_registration_no`、`ip_type`、`right_holder`、`jurisdiction`、`licensor_name`、`license_scope`、`license_region`）；`ext_json` 继续不启用。
+- 迁移 `010_category_extension.sql` + `010_category_extension.mjs`（只增不改、幂等、迁移前自动备份）：新增 8 个列与 3 个索引，不修改/删除 001–009 对象，不重写既有分类值；交付库升至 010，10 张业务表仍 0 行，主密钥与初始密码文件哈希不变。
+- 表单与详情页扩展字段按分类分组渲染（证书信息 / 密钥与口令 / 采购与部署 / 账号信息 / 安全与风险 / 注册与绑定 / 权利证书 / 授权范围），二级相关分组按当前二级收窄展示。
+- 导入模板仅追加 8 列并更新填写说明与枚举取值（费用列注明“元”、私钥保管方式、知识产权/许可类型、第三方服务账号合并说明）；兼容旧模板表头与旧分类名称（含 `A./B./C./D.` 前缀与旧二级名称）。
+
+### Changed
+
+- 移除一级分类下拉显示的 `A./B./C./D.` 前缀，全站统一无前缀中文名；**所有既有 `category`/`subcategory` 枚举 code 保持不变**。
+- `THIRD_PARTY`（第三方服务账号）软废弃并合并到 `BIZ_CLOUD`：新表单/筛选不展示，历史记录保留原 code 与原中文名显示，导入旧名称自动映射到 `BIZ_CLOUD`，不批量改历史数据。
+- `private_key_location` 由全 CA 必填改为 `key_custody=自管` 时条件必填；历史记录 `key_custody` 留空视为未声明、不强制回填；`purchase_platform` 停用（列保留兼容旧模板与历史数据）。
+- `mfa_enabled` 改为非必填，未开启时在详情显示「否（未开启 MFA，存在风险）」风险提示；`last_password_change` 标签明确为「上次改密 / 密钥轮换日期」。
+- 后端 `CURRENCIES` 补齐「其他」、`CHANGE_LOG_FIELDS` 补齐全部扩展字段，与前端统一；条件必填 422 报错统一使用中文字段标签。
+- `INSURANCE` 保险保单、`DOMAIN_FILING` 域名与网站备案、`EQUIPMENT_CERT` 设备证照留二期评估，不纳入首期。
+
+### Fixed
+
+- **费用单位口径不一致**：新建/编辑/导入按“元”输入（最多两位小数），后端统一归一化 ×100 存整数分，详情与导出按元展示（带币种）；修复填 1200.50 元被 422、填 1200 元存为 12 元、导出直接显示分数等问题。
+- **单条编辑切换分类未清空不适用扩展字段**：补齐清空逻辑并与新分类必填校验同源；批量改分类后按新分类校验必填项，失败整批回滚。
+- 后端条件必填报错直接输出数据库键名（如 `ca_brand为必填项`）改为中文标签；`getCredential` 关键字搜索覆盖 IP 编号/权利人/许可方。
+
+### Tests
+
+- 新增 `tests/integration/alpha17-category.test.mjs`（51 项后端集成）与 `alpha17-e2e.test.mjs`（14 项浏览器 E2E），注册进 `test:all`、`test:ci`、`test:e2e:all`；适配 `r2-fixes.test.mjs` 批量改分类必填校验断言；`delivery-check.mjs` 迁移基线升至 010。
+- 覆盖费用元→分→元全链路、单条/批量换分类、IP 两类、`key_custody`、`mfa_enabled`、`THIRD_PARTY` 兼容、前缀一致性、010 迁移幂等与交付库约束。
+
 ## [1.0.0-alpha.16] - 2026-12-25
 
 ### Fixed

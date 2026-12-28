@@ -30,7 +30,10 @@ const FIELD_MAP = {
   platformName: 'platform_name', accountIdentifier: 'account_identifier', accountType: 'account_type',
   loginUrl: 'login_url', registrationInfo: 'registration_info', associatedPhone: 'associated_phone',
   associatedEmail: 'associated_email', permissionLevel: 'permission_level', mfaEnabled: 'mfa_enabled',
-  lastPasswordChange: 'last_password_change', silenceUntil: 'silence_until', silenceReason: 'silence_reason'
+  lastPasswordChange: 'last_password_change', silenceUntil: 'silence_until', silenceReason: 'silence_reason',
+  keyCustody: 'key_custody', ipRegistrationNo: 'ip_registration_no', ipType: 'ip_type',
+  rightHolder: 'right_holder', jurisdiction: 'jurisdiction', licensorName: 'licensor_name',
+  licenseScope: 'license_scope', licenseRegion: 'license_region'
 }
 
 // 把请求体（驼峰/下划线均可）归一化为数据库列名对象
@@ -41,7 +44,15 @@ export function normalizeCredentialInput(body) {
     if (!col) continue
     if (BOOL_FIELDS.includes(col)) { out[col] = (v === true || v === 1 || v === '1' || v === '是' || v === 'true') ? 1 : 0; continue }
     if (col === 'tags') { out[col] = Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean) : []; continue }
-    if (col === 'cost_cents') { out[col] = (v === '' || v === null || v === undefined) ? null : Number(v); continue }
+    // 表单/API 统一按"元"输入，此处归一化为整数分（与详情、导出口径一致）；
+    // cost_yuan 仅用于校验小数位数，不落库、不在 ALL_CRED_FIELDS 中
+    if (col === 'cost_cents') {
+      if (v === '' || v === null || v === undefined) { out[col] = null; continue }
+      const yuan = Number(v)
+      out.cost_yuan = yuan
+      out[col] = Number.isFinite(yuan) ? Math.round(yuan * 100) : NaN
+      continue
+    }
     out[col] = (v === '' || v === null || v === undefined) ? null : (typeof v === 'string' ? v.trim() || null : v)
   }
   return out
@@ -116,10 +127,11 @@ export function listCredentials(user, query = {}) {
     const kw = `%${String(query.keyword).slice(0, 50)}%`
     // FR-CRED-02：关键字覆盖名称/编号/平台/标签，以及归属人/保管人/账号责任人姓名
     where.push(`(c.name LIKE ? OR c.certificate_number LIKE ? OR c.certificate_serial LIKE ? OR c.platform_name LIKE ? OR c.ca_brand LIKE ? OR c.tags LIKE ?
+      OR c.ip_registration_no LIKE ? OR c.right_holder LIKE ? OR c.licensor_name LIKE ?
       OR EXISTS (SELECT 1 FROM users ku WHERE ku.id = c.owner_user_id AND ku.name LIKE ?)
       OR EXISTS (SELECT 1 FROM users ku2 WHERE ku2.id = c.custodian_user_id AND ku2.name LIKE ?)
       OR EXISTS (SELECT 1 FROM users ku3 WHERE ku3.id = c.account_owner_user_id AND ku3.name LIKE ?))`)
-    params.push(kw, kw, kw, kw, kw, kw, kw, kw, kw)
+    params.push(kw, kw, kw, kw, kw, kw, kw, kw, kw, kw, kw, kw)
   }
   const whereSql = []
   // 数据范围条件放最前，参数也放最前，保持占位符与参数顺序一致
@@ -229,7 +241,9 @@ export function updateCredential(user, id, body) {
 
   const data = normalizeCredentialInput(body)
   const merged = { ...existing, ...data }
-  const errors = validateCredential(merged, { mode: 'edit', excludeId: id })
+  // 单条编辑换分类：按新分类预览清空不适用扩展字段后再校验新分类必填
+  const clearValues = extensionClearValues(existing, data.category)
+  const errors = validateCredential({ ...merged, ...clearValues }, { mode: 'edit', excludeId: id })
   if (Object.keys(errors).length) throw Err.validation('字段校验失败', errors)
   if (data.owner_dept_id) assertDeptInScope(user, data.owner_dept_id)
 
@@ -242,6 +256,7 @@ export function updateCredential(user, id, body) {
     sets.push(`${k} = ?`)
     params.push(k === 'tags' ? JSON.stringify(data[k] || []) : data[k])
   }
+  clearExtensionFieldsOnCategoryChange(existing, data.category, user.id, sets, params)
   sets.push('updated_by = ?', 'updated_at = ?')
   params.push(user.id, now, id)
   db.prepare(`UPDATE credentials SET ${sets.join(',')} WHERE id = ?`).run(...params)
@@ -329,26 +344,36 @@ function assertBatchInScope(user, ids) {
   return found
 }
 
-// 分类切换时清空不适用于新分类的扩展字段（与单条编辑/前端同源），返回要清空并写入变更历史的字段
-function clearExtensionFieldsOnCategoryChange(target, newCategory, actorId, sets, params) {
-  if (!newCategory || !EXTENSION_FIELDS[newCategory] || newCategory === target.category) return []
+// 预览分类切换后需要清空的扩展字段值（用于校验与写库共用，保证同源）
+function extensionClearValues(target, newCategory) {
+  const out = {}
+  if (!newCategory || !EXTENSION_FIELDS[newCategory] || newCategory === target.category) return out
   const keep = new Set(EXTENSION_FIELDS[newCategory])
   const cleared = new Set()
   for (const [cat, fields] of Object.entries(EXTENSION_FIELDS)) {
     if (cat === newCategory) continue
     for (const field of fields) {
-      if (keep.has(field) || cleared.has(field)) continue // 新分类适用字段/已清空字段跳过
+      if (keep.has(field) || cleared.has(field)) continue
       const oldV = target[field]
       if (oldV === null || oldV === undefined || oldV === '') continue
       const clearV = field in CLEAR_DEFAULT ? CLEAR_DEFAULT[field] : null
-      if (oldV === clearV) continue // 已是默认值，无需清空
-      sets.push(`${field} = ?`)
-      params.push(clearV)
-      logChange(target.id, field, displayValue(field, oldV), '（空）', actorId)
+      if (oldV === clearV) continue
+      out[field] = clearV
       cleared.add(field)
     }
   }
-  return [...cleared]
+  return out
+}
+
+// 分类切换时清空不适用于新分类的扩展字段（与单条编辑/前端同源），返回要清空并写入变更历史的字段
+function clearExtensionFieldsOnCategoryChange(target, newCategory, actorId, sets, params) {
+  const values = extensionClearValues(target, newCategory)
+  for (const [field, clearV] of Object.entries(values)) {
+    sets.push(`${field} = ?`)
+    params.push(clearV)
+    logChange(target.id, field, displayValue(field, target[field]), '（空）', actorId)
+  }
+  return Object.keys(values)
 }
 
 // 批量修改分类/部门/标签
@@ -360,9 +385,16 @@ export function batchEdit(user, ids, patch) {
     throw Err.validation('至少提供分类、归属部门或标签中的一项')
   }
   if (data.owner_dept_id) assertDeptInScope(user, data.owner_dept_id)
+  if (data.category && !data.subcategory) throw Err.validation('改分类须同时选择二级分类')
   const now = nowISO()
   const run = db.transaction(() => {
     for (const t of targets) {
+      const clearValues = extensionClearValues(t, data.category)
+      // 批量改分类后按新分类校验必填项与唯一性；任一条失败整批回滚
+      const errors = validateCredential({ ...t, ...data, ...clearValues }, { mode: 'edit', excludeId: t.id })
+      if (Object.keys(errors).length) {
+        throw Err.validation(`凭证 #${t.id}（${t.name}）校验失败：${Object.values(errors)[0]}`, errors)
+      }
       const sets = []
       const params = []
       for (const field of ['category', 'subcategory', 'owner_dept_id', 'tags']) {

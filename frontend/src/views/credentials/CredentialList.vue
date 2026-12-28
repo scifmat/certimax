@@ -20,7 +20,7 @@
       <el-form class="cm-query-form" label-width="76px" @submit.prevent>
         <div class="cm-query-grid">
           <el-form-item label="关键字">
-            <el-input v-model="filters.keyword" placeholder="名称 / 编号 / 平台 / 标签" clearable @keyup.enter="applyFilters" @clear="applyFilters" />
+            <el-input v-model="filters.keyword" placeholder="名称 / 编号 / 平台 / 标签 / 权利人" clearable @keyup.enter="applyFilters" @clear="applyFilters" />
           </el-form-item>
           <el-form-item label="一级分类">
             <el-select v-model="filters.category" clearable placeholder="全部" @change="filters.subcategory=''">

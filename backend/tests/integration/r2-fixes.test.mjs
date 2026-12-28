@@ -110,9 +110,16 @@ async function run() {
     ck('R2-07 搜"赵六"命中归属人凭证', s1.status === 200 && s1.data.items.some((x) => x.id === cZhao.id), `total=${s1.data?.total}`)
   } else ck('R2-07 创建赵六用户', false, JSON.stringify(uZhao.body))
 
-  // ---------- R2-08 批量改分类清空不适用扩展字段 ----------
+  // ---------- R2-08 批量改分类清空不适用扩展字段（alpha.17 补齐新分类必填校验） ----------
   const c8 = await mkCred({ category: 'QUALIFICATION', subcategory: 'BIZ_QUALIFICATION', certificate_number: '91310000MA1K3XYZ12', original_location: '档案柜 A-3' })
-  const beat = await admin.req('/api/credentials/batch/edit', { method: 'POST', body: { ids: [c8.id], category: 'PLATFORM', subcategory: 'GOV_PLATFORM' } })
+  const beatBad = await admin.req('/api/credentials/batch/edit', { method: 'POST', body: { ids: [c8.id], category: 'PLATFORM', subcategory: 'GOV_PLATFORM' } })
+  const row8Bad = db.prepare('SELECT category,certificate_number FROM credentials WHERE id=?').get(c8.id)
+  ck('R2-08 批量改分类缺新分类必填被拒且整批未改', beatBad.status === 422 && row8Bad.category === 'QUALIFICATION', JSON.stringify(beatBad.body))
+  const beat = await admin.req('/api/credentials/batch/edit', { method: 'POST', body: {
+    ids: [c8.id], category: 'PLATFORM', subcategory: 'GOV_PLATFORM',
+    platform_name: 'R2批量平台', account_identifier: 'r2_batch_acct', account_type: '主账号',
+    permission_level: '高', account_owner_user_id: me.id
+  } })
   const row8 = db.prepare('SELECT category,certificate_number,original_location FROM credentials WHERE id=?').get(c8.id)
   ck('R2-08 批量改分类成功', beat.status === 200, JSON.stringify(beat.body))
   ck('R2-08 清空不适用扩展字段', row8.category === 'PLATFORM' && row8.certificate_number === null && row8.original_location === null, JSON.stringify(row8))

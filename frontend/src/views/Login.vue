@@ -38,7 +38,7 @@
             <span class="cm-login-feature-icon"><el-icon :size="18"><Document /></el-icon></span>
             <div class="cm-login-feature-text">
               <b>四类凭证统一台账</b>
-              <small>资质证照 · 个人证书 · CA 证书 · 平台账号</small>
+              <small>资质证照 · 个人证书 · CA 证书 · 平台账号 · 知识产权与授权许可</small>
             </div>
           </div>
           <div class="cm-login-feature">

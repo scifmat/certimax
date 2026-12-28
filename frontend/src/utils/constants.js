@@ -2,17 +2,19 @@
 // 口径与《CertiMax 需求规格说明书（正式版）》第 4、12 章一致。
 
 // ---------- 分类体系（4.2 / 12.3） ----------
+// 仅移除 A./B./C./D. 显示前缀，枚举 code 全部保持兼容
 export const CATEGORIES = [
-  { value: 'QUALIFICATION', label: 'A. 资质证照', short: '资质证照' },
-  { value: 'PERSONAL', label: 'B. 员工个人证书', short: '员工个人证书' },
-  { value: 'CA', label: 'C. CA 数字证书', short: 'CA 数字证书' },
-  { value: 'PLATFORM', label: 'D. 平台账号凭据', short: '平台账号凭据' }
+  { value: 'QUALIFICATION', label: '资质证照', short: '资质证照' },
+  { value: 'PERSONAL', label: '员工个人证书', short: '员工个人证书' },
+  { value: 'CA', label: 'CA 数字证书', short: 'CA 数字证书' },
+  { value: 'PLATFORM', label: '平台账号凭据', short: '平台账号凭据' },
+  { value: 'INTELLECTUAL_PROPERTY', label: '知识产权与授权许可', short: '知识产权与授权许可' }
 ]
 
 export const SUBCATEGORIES = {
   QUALIFICATION: [
     { value: 'BIZ_QUALIFICATION', label: '经营资质' },
-    { value: 'SYSTEM_CERT', label: '体系认证' },
+    { value: 'SYSTEM_CERT', label: '体系与合规认证' },
     { value: 'PRODUCT_LICENSE', label: '产品 / 业务许可' }
   ],
   PERSONAL: [
@@ -26,11 +28,15 @@ export const SUBCATEGORIES = {
     { value: 'DEVICE_CA', label: '设备 / 系统证书' },
     { value: 'PERSONAL_CA', label: '个人 CA 证书' }
   ],
+  // THIRD_PARTY 软废弃：新表单/筛选不展示，历史记录仍按原 code 与原中文名显示
   PLATFORM: [
     { value: 'GOV_PLATFORM', label: '政务 / 监管平台' },
     { value: 'BIZ_CLOUD', label: '业务 / 云平台' },
-    { value: 'THIRD_PARTY', label: '第三方服务账号' },
     { value: 'DEV_ACCOUNT', label: '代码 / 开发者账号' }
+  ],
+  INTELLECTUAL_PROPERTY: [
+    { value: 'IP_RIGHT', label: '权利证书' },
+    { value: 'LICENSE_GRANT', label: '授权许可' }
   ]
 }
 
@@ -38,6 +44,9 @@ export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.value,
 export const SUBCATEGORY_LABEL = Object.fromEntries(
   Object.values(SUBCATEGORIES).flat().map((s) => [s.value, s.label])
 )
+// 历史兼容：不批量修改历史数据，旧二级仍可读
+export const LEGACY_SUBCATEGORY_LABEL = { THIRD_PARTY: '第三方服务账号' }
+export const fullSubcategoryLabel = (code) => SUBCATEGORY_LABEL[code] || LEGACY_SUBCATEGORY_LABEL[code] || code || '—'
 
 // ---------- 状态枚举（6.1 / 6.2 / 12.3） ----------
 export const DISPLAY_STATUS = {
@@ -125,6 +134,10 @@ export const PERMISSION_LEVELS = ['高', '中', '低']
 export const EDUCATION_LEVELS = ['高中', '大专', '本科', '硕士', '博士', '其他']
 export const CE_STATUS = ['未开始', '进行中', '已完成', '不适用']
 export const CURRENCIES = ['CNY', 'USD', 'EUR', '其他']
+export const KEY_CUSTODY = ['自管', '第三方托管', '无私钥']
+export const IP_RIGHT_TYPES = ['商标', '专利', '软件著作权', '作品著作权', '其他']
+export const LICENSE_TYPES = ['品牌授权', '技术授权', '渠道授权', '特许经营', '软件许可', '其他']
+export const IP_TYPES = [...new Set([...IP_RIGHT_TYPES, ...LICENSE_TYPES])]
 
 // ---------- 权限码（3.3.2 / 12.4） ----------
 export const PERMISSION_GROUPS = [
@@ -320,18 +333,20 @@ export const EXTENSION_FIELDS = {
     { key: 'certificateSerial', label: '证书序列号', type: 'text', required: true },
     { key: 'fingerprintSha256', label: 'SHA-256 指纹', type: 'text' },
     { key: 'coveredDomains', label: '覆盖域名 / IP / 主体', type: 'textarea', requiredWhen: { subcategory: 'SSL_TLS' } },
-    { key: 'purchasePlatform', label: '购买平台', type: 'text' },
-    { key: 'cost', label: '费用', type: 'number' },
+    { key: 'purchasePlatform', label: '购买平台', type: 'text', deprecated: true },
+    { key: 'cost', label: '费用（元）', type: 'number' },
     { key: 'costCurrency', label: '币种', type: 'select', options: CURRENCIES },
     { key: 'purchaseDate', label: '购买日期', type: 'date' },
     { key: 'renewalDate', label: '上次续期日期', type: 'date' },
     { key: 'autoRenewal', label: '支持自动续期', type: 'switch' },
     { key: 'deploymentLocation', label: '部署位置', type: 'text' },
+    { key: 'keyCustody', label: '私钥保管方式', type: 'select', options: KEY_CUSTODY,
+      tip: '选择“自管”时，必须填写私钥 / Key 存放位置。历史记录留空视为未声明，不强制回填。' },
     {
       key: 'privateKeyLocation',
       label: '私钥 / Key 存放位置',
       type: 'text',
-      required: true,
+      requiredWhen: { field: 'keyCustody', value: '自管' },
       tip: '只记录存放位置。系统不提供私钥文件上传，禁止填写或粘贴私钥内容。'
     },
     {
@@ -350,9 +365,51 @@ export const EXTENSION_FIELDS = {
     { key: 'associatedPhone', label: '绑定手机', type: 'text' },
     { key: 'associatedEmail', label: '绑定邮箱', type: 'text' },
     { key: 'permissionLevel', label: '权限级别', type: 'select', options: PERMISSION_LEVELS, required: true },
-    { key: 'mfaEnabled', label: '已开启多因素认证', type: 'switch' },
-    { key: 'lastPasswordChange', label: '上次改密日期', type: 'date' },
+    { key: 'mfaEnabled', label: '已开启多因素认证', type: 'switch',
+      tip: '非必填；未开启时台账将提示安全风险。' },
+    { key: 'lastPasswordChange', label: '上次改密 / 密钥轮换日期', type: 'date' },
     { key: 'accountOwnerUserId', label: '账号责任人', type: 'user', required: true }
+  ],
+  INTELLECTUAL_PROPERTY: [
+    { key: 'ipRegistrationNo', label: '注册/申请/授权编号', type: 'text',
+      requiredWhen: { subcategory: 'IP_RIGHT' } },
+    { key: 'ipType', label: '知识产权/许可类型', type: 'select',
+      optionsFn: 'ipTypeOptions', requiredWhen: { subcategory: 'IP_RIGHT' } },
+    { key: 'rightHolder', label: '权利人', type: 'text' },
+    { key: 'jurisdiction', label: '国家/地区', type: 'text' },
+    { key: 'licensorName', label: '许可方', type: 'text',
+      requiredWhen: { subcategory: 'LICENSE_GRANT' } },
+    { key: 'licenseScope', label: '授权内容', type: 'textarea',
+      requiredWhen: { subcategory: 'LICENSE_GRANT' } },
+    { key: 'licenseRegion', label: '授权地域', type: 'text' }
+  ]
+}
+
+// 分类扩展字段分组（表单与详情共用）；when.subcategory 用于按二级分类收窄展示
+export const EXTENSION_GROUPS = {
+  QUALIFICATION: [
+    { title: '证照信息', keys: ['certificateNumber', 'scope'] },
+    { title: '保管信息', keys: ['originalLocation'] }
+  ],
+  PERSONAL: [
+    { title: '证书信息', keys: ['certificateNumber', 'holderName', 'majorOrSpecialty'] },
+    { title: '学历信息', when: { subcategory: 'EDUCATION' }, keys: ['educationLevel'] },
+    { title: '继续教育', keys: ['continuingEducationRequired', 'continuingEducationStatus'] }
+  ],
+  CA: [
+    { title: '证书信息', keys: ['caBrand', 'certificateSerial', 'fingerprintSha256', 'coveredDomains'] },
+    { title: '密钥与口令', keys: ['keyCustody', 'privateKeyLocation', 'pinPasswordHint'] },
+    { title: '采购与部署', keys: ['deploymentLocation', 'autoRenewal', 'cost', 'costCurrency', 'purchaseDate', 'renewalDate'] }
+  ],
+  PLATFORM: [
+    { title: '账号信息', keys: ['platformName', 'accountIdentifier', 'accountType', 'accountOwnerUserId', 'loginUrl'] },
+    { title: '安全与风险', keys: ['permissionLevel', 'mfaEnabled', 'lastPasswordChange'] },
+    { title: '注册与绑定', keys: ['registrationInfo', 'associatedPhone', 'associatedEmail'] }
+  ],
+  INTELLECTUAL_PROPERTY: [
+    { title: '权利/授权信息', keys: ['ipRegistrationNo', 'ipType'] },
+    { title: '权利证书', when: { subcategory: 'IP_RIGHT' }, keys: ['rightHolder', 'jurisdiction'] },
+    { title: '授权范围', when: { subcategory: 'LICENSE_GRANT' }, keys: ['licensorName', 'licenseScope', 'licenseRegion'] }
   ]
 }
 
@@ -432,7 +489,9 @@ export const CHANGE_LOG_FIELDS = [
   'associatedEmail',
   'permissionLevel',
   'mfaEnabled',
-  'lastPasswordChange'
+  'lastPasswordChange',
+  'keyCustody', 'ipRegistrationNo', 'ipType', 'rightHolder', 'jurisdiction',
+  'licensorName', 'licenseScope', 'licenseRegion'
 ]
 
 // 敏感字段分级（4.6）：L2 导出时掩码，L3 永不导出
