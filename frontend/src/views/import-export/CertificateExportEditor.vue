@@ -23,8 +23,21 @@
         <div class="cm-card" style="margin-bottom: 12px">
           <div class="cm-section-title">② 水印配置</div>
           <el-form label-width="92px" size="small">
-            <el-form-item label="文字模板">
-              <el-input v-model="form.watermarkConfig.text" maxlength="200" @input="markDirty" />
+            <el-form-item label="水印文字">
+              <el-input v-model="form.watermarkConfig.text" maxlength="200" show-word-limit
+                placeholder="如：仅用于XX项目投标使用 / 仅供对外提供使用" @input="markDirty" />
+              <div class="cm-muted cm-small cm-wm-hint">自由填写任意文字（≤200 字符），花括号、竖线等特殊字符按原文显示；留空时生成使用默认值「仅供对外提供使用」。</div>
+            </el-form-item>
+            <el-form-item label="自动附加">
+              <div class="cm-wm-auto">
+                <div class="cm-wm-auto-checks">
+                  <el-checkbox v-model="form.watermarkConfig.appendProjectName" @change="markDirty">项目名</el-checkbox>
+                  <el-checkbox v-model="form.watermarkConfig.appendPurpose" @change="markDirty">用途</el-checkbox>
+                  <el-checkbox v-model="form.watermarkConfig.appendDate" @change="markDirty">日期</el-checkbox>
+                  <el-checkbox v-model="form.watermarkConfig.appendOperator" @change="markDirty">操作人</el-checkbox>
+                </div>
+                <div class="cm-muted cm-small">勾选后由后端按「 · 」自动附加到水印文字后，无需手写占位符。</div>
+              </div>
             </el-form-item>
             <el-form-item label="透明度">
               <el-slider v-model="form.watermarkConfig.alpha" :min="0.10" :max="0.50" :step="0.01" style="width: 100%" @input="markDirty" />
@@ -52,9 +65,7 @@
             <el-select v-model="candFilter.category" clearable placeholder="分类" size="small" style="width: 130px" @change="loadCandidates">
               <el-option v-for="c in CATEGORIES.filter((x) => ['QUALIFICATION', 'PERSONAL'].includes(x.value))" :key="c.value" :value="c.value" :label="c.label" />
             </el-select>
-            <el-select v-model="candFilter.deptId" clearable filterable placeholder="归属部门" size="small" style="width: 150px" @change="loadCandidates">
-              <el-option v-for="d in depts" :key="d.id" :value="d.id" :label="d.name" />
-            </el-select>
+            <DeptTreeSelect v-model="candFilter.deptId" :data="depts" width="180px" placeholder="归属部门" @change="loadCandidates" />
             <el-select v-model="candFilter.personId" clearable filterable placeholder="人员" size="small" style="width: 140px" @change="loadCandidates">
               <el-option v-for="u in users" :key="u.id" :value="u.id" :label="u.name" />
             </el-select>
@@ -133,6 +144,7 @@
           <div v-else class="cm-muted cm-small" style="padding: 30px 0; text-align: center">勾选证照附件后显示水印预览</div>
           <div v-loading="previewLoading" class="cm-preview-body">
             <img v-if="previewUrl" :src="previewUrl" alt="水印预览" />
+            <div v-else-if="previewError" class="cm-danger-text cm-small" style="text-align: center; padding: 20px">{{ previewError }}</div>
           </div>
           <div class="cm-muted cm-small" style="margin-top: 10px; line-height: 1.6">
             预览与正式成品由后端同一渲染函数生成；图片输出带水印 PNG，PDF 逐页栅格化合成多页纯图 PDF。纯图水印提高篡改成本，但不替代加密签名，不作为具备法律抗抵赖能力的证明。
@@ -163,6 +175,12 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { certificateExportsApi } from '@/api/certificate-exports'
 import { refApi } from '@/api/ref'
 import { CATEGORIES } from '@/utils/constants'
+import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
+
+const DEFAULT_WATERMARK = {
+  text: '仅供对外提供使用', alpha: 0.25, angle: -30, spacing: 240, fontSize: 18,
+  appendExpired: true, appendProjectName: false, appendPurpose: false, appendDate: false, appendOperator: false
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -177,7 +195,7 @@ const lastWarnings = ref([])
 
 const form = reactive({
   name: '', purpose: '',
-  watermarkConfig: { text: '{项目名} · {用途} · {日期} · {操作人} · 仅供对外提供使用', alpha: 0.25, angle: -30, spacing: 240, fontSize: 18, appendExpired: true },
+  watermarkConfig: { ...DEFAULT_WATERMARK },
   expiredConfirmed: false,
   items: []
 })
@@ -198,7 +216,7 @@ function markDirty() { dirty.value = true }
 function applyProject(data) {
   form.name = data.name || ''
   form.purpose = data.purpose || ''
-  form.watermarkConfig = { ...form.watermarkConfig, ...(data.watermarkConfig || {}) }
+  form.watermarkConfig = { ...DEFAULT_WATERMARK, ...(data.watermarkConfig || {}) }
   form.expiredConfirmed = !!data.expiredConfirmed
   form.items = (data.items || []).map((it) => ({
     itemId: it.id, saved: true,
@@ -240,7 +258,7 @@ async function onSelect(row, checked) {
   if (checked) {
     if (row.expired && !form.expiredConfirmed) {
       try {
-        await ElMessageBox.confirm(`「${row.credentialName}」已过期（到期日 ${row.expiryDate || '—'}）。继续勾选将在导出件水印与清单中标注【已过期】，是否确认？`, '过期证照确认', { type: 'warning', confirmButtonText: '已知悉并勾选', cancelButtonText: '取消' })
+        await ElMessageBox.confirm(`「${row.name || row.credentialName || row.id}」已过期（到期日 ${row.expiryDate || '—'}）。继续勾选将在导出件水印与清单中标注【已过期】，是否确认？`, '过期证照确认', { type: 'warning', confirmButtonText: '已知悉并勾选', cancelButtonText: '取消' })
         form.expiredConfirmed = true
       } catch { return }
     }
@@ -274,6 +292,7 @@ function removeItem(idx) {
   form.items.splice(idx, 1)
   markDirty()
   if (!form.items.length) clearPreview()
+  else if (!form.items.some((it) => `${it.credentialId}:${it.fileId}` === previewItemKey.value)) selectPreview(form.items[0])
 }
 
 // ---------- 同源预览 ----------
@@ -283,13 +302,17 @@ const previewPage = ref(1)
 const previewTotalPages = ref(1)
 const previewUrl = ref('')
 const previewLoading = ref(false)
+const previewError = ref('')
 let previewTimer = null
+let previewSeq = 0
 let currentObjectUrl = ''
 
 function clearPreview() {
+  previewSeq++
   previewItemKey.value = ''
   previewPage.value = 1
   previewTotalPages.value = 1
+  previewError.value = ''
   if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl)
   currentObjectUrl = ''
   previewUrl.value = ''
@@ -297,13 +320,15 @@ function clearPreview() {
 function selectPreview(item) {
   previewItemKey.value = `${item.credentialId}:${item.fileId}`
   previewPage.value = 1
-  previewTotalPages.value = item.fileType === 'pdf' ? 1 : 1
+  previewTotalPages.value = 1
+  previewError.value = ''
   schedulePreview()
 }
-function onPreviewItemChange() { previewPage.value = 1; schedulePreview() }
+function onPreviewItemChange() { previewPage.value = 1; previewError.value = ''; schedulePreview() }
 function changePage(p) {
   if (p < 1 || p > previewTotalPages.value) return
   previewPage.value = p
+  previewError.value = ''
   schedulePreview()
 }
 function schedulePreview() {
@@ -313,27 +338,45 @@ function schedulePreview() {
 async function refreshPreview() {
   const item = previewItem.value
   if (!item) return
+  const seq = ++previewSeq
   previewLoading.value = true
   try {
-    const saved = form.items.find((x) => `${x.credentialId}:${x.fileId}` === `${item.credentialId}:${item.fileId}`)
-    const preview = (projectId.value && saved?.itemId)
-      ? await certificateExportsApi.previewSaved(projectId.value, saved.itemId, previewPage.value)
-      : await certificateExportsApi.previewTemporary({
-        fileId: item.fileId, watermarkConfig: form.watermarkConfig,
-        page: previewPage.value, expired: !!item.expired
-      })
+    // 统一按「当前附件 + 当前页 + 当前表单水印配置」请求同源单页预览，不整份渲染 PDF、不落盘
+    const preview = await certificateExportsApi.previewTemporary({
+      fileId: item.fileId, watermarkConfig: form.watermarkConfig,
+      projectName: form.name, purpose: form.purpose,
+      page: previewPage.value
+    })
+    if (seq !== previewSeq) return
     if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl)
     currentObjectUrl = URL.createObjectURL(preview.blob)
     previewUrl.value = currentObjectUrl
+    previewError.value = ''
     previewTotalPages.value = Math.max(previewPage.value, preview.numPages || 1)
   } catch (e) {
+    if (seq !== previewSeq) return
+    if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl)
+    currentObjectUrl = ''
+    previewUrl.value = ''
+    previewError.value = e.message || '水印预览失败'
     ElMessage.error(e.message || '水印预览失败')
-  } finally { previewLoading.value = false }
+  } finally {
+    if (seq === previewSeq) previewLoading.value = false
+  }
 }
 watch(() => ({ ...form.watermarkConfig }), () => { if (previewItem.value) schedulePreview() }, { deep: true })
+watch(() => [form.name, form.purpose], () => { if (previewItem.value) schedulePreview() })
 
 // ---------- 草稿与生成 ----------
+function ensureWatermarkText() {
+  if (!String(form.watermarkConfig.text || '').trim()) {
+    form.watermarkConfig.text = DEFAULT_WATERMARK.text
+    ElMessage.warning(`水印文字为空，已使用默认值「${DEFAULT_WATERMARK.text}」`)
+  }
+}
+
 async function saveDraft() {
+  ensureWatermarkText()
   saving.value = true
   try {
     const payload = {
@@ -346,19 +389,22 @@ async function saveDraft() {
       : await certificateExportsApi.create(payload)
     dirty.value = false
     if (!projectId.value) {
-      router.replace(`/import-export/certificate-exports/${data.id}/edit`)
+      await router.replace(`/import-export/certificate-exports/${data.id}/edit`)
     } else {
       applyProject(data)
     }
     ElMessage.success('草稿已保存')
-  } catch (e) { ElMessage.error(e.message || '保存草稿失败') } finally { saving.value = false }
+    return data.id
+  } catch (e) { ElMessage.error(e.message || '保存草稿失败'); return null } finally { saving.value = false }
 }
 
 async function ensureSaved() {
   if (dirty.value || !projectId.value) {
-    await saveDraft()
-    if (!projectId.value) throw new Error('草稿保存失败，请重试')
+    const id = await saveDraft()
+    if (!id) throw new Error('草稿保存失败，请重试')
+    return id
   }
+  return projectId.value
 }
 
 async function generate() {
@@ -368,10 +414,11 @@ async function generate() {
   if (form.items.some((it) => it.expired) && !form.expiredConfirmed) {
     ElMessage.warning('已选凭证包含已过期证照，请先确认标注'); return
   }
+  ensureWatermarkText()
   generating.value = true
   try {
-    await ensureSaved()
-    const data = await certificateExportsApi.generate(projectId.value)
+    const id = await ensureSaved()
+    const data = await certificateExportsApi.generate(id)
     dirty.value = false
     result.value = data
     lastWarnings.value = data.warnings || []
@@ -419,6 +466,9 @@ onBeforeUnmount(() => {
 .cm-export-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .cm-export-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .cm-filter-toggle { float: right; }
+.cm-wm-hint { line-height: 1.5; width: 100%; margin-top: 4px; }
+.cm-wm-auto { width: 100%; line-height: 1.5; }
+.cm-wm-auto-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 4px; }
 @media (max-width: 1450px) {
   .cm-export-workbench { grid-template-columns: 1fr; }
   .cm-export-right { position: static; }

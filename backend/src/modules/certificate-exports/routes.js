@@ -1,7 +1,7 @@
 // 证照导出接口：全部要求 credential:export + file:download，数据范围与可见性在服务层逐项校验。
 import { Router } from 'express'
 import { z } from 'zod'
-import { ok } from '../../utils/response.js'
+import { ok, Err } from '../../utils/response.js'
 import { validate } from '../../middleware/validate.js'
 import { requirePermission } from '../../middleware/permission.js'
 import { certExportPreviewLimiter, certExportGenerateLimiter } from '../../middleware/rate-limit.js'
@@ -12,7 +12,11 @@ const guard = [requirePermission('credential:export'), requirePermission('file:d
 router.use(guard)
 
 const idParam = z.object({ params: z.object({ id: z.coerce.number().int().positive() }) })
-const itemQuery = z.object({ query: z.object({ itemId: z.coerce.number().int().positive(), page: z.coerce.number().int().positive().optional() }) })
+const itemQuery = z.object({ query: z.object({
+  itemId: z.coerce.number().int().positive(),
+  page: z.coerce.number().int().positive().optional(),
+  watermarkConfig: z.string().optional()
+}) })
 
 function sendPng(res, result) {
   res.set('Content-Type', 'image/png')
@@ -55,10 +59,15 @@ router.put('/:id/draft', validate(idParam), async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-// 已保存项目同源预览
+// 已保存项目同源预览（可选 watermarkConfig JSON 覆盖，便于编辑中未保存参数实时预览）
 router.get('/:id/preview', certExportPreviewLimiter, validate(idParam.merge(itemQuery)), async (req, res, next) => {
   try {
-    const result = await service.previewSaved(req.user, req.params.id, req.query.itemId, req.query.page || 1)
+    let override = null
+    if (req.query.watermarkConfig) {
+      try { override = JSON.parse(String(req.query.watermarkConfig)) }
+      catch { throw Err.validation('水印配置格式错误') }
+    }
+    const result = await service.previewSaved(req.user, req.params.id, req.query.itemId, req.query.page || 1, override)
     return sendPng(res, result)
   } catch (e) { next(e) }
 })

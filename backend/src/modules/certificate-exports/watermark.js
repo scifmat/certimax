@@ -52,10 +52,32 @@ export function ensureChineseFont() {
     throw Err.validation('缺少中文字体，无法生成带中文水印的证照；请在 Ubuntu 安装 fonts-noto-cjk 后重启服务')
   }
   if (font.path && font.family === 'CertiMaxCN') {
-    GlobalFonts.registerFromPath(font.path, font.family)
+    try {
+      const registered = GlobalFonts.registerFromPath(font.path, font.family)
+      if (registered < 0) throw new Error('字体注册失败')
+    } catch (e) {
+      throw Err.validation(`中文字体加载失败（${font.label}），请检查字体文件后重启服务`)
+    }
   }
   registeredFont = font
   return font
+}
+
+/** 将底层渲染异常统一转换为可读业务错误，绝不向前端冒泡裸 500 */
+export function toWatermarkBusinessError(e, context = '水印渲染') {
+  if (e && typeof e.status === 'number' && e.status >= 400 && e.status < 500) return e
+  const msg = String(e?.message || e || '')
+  console.error(`[certificate-exports] ${context}失败：${e?.stack || msg}`)
+  if (/InvalidPDFException|Missing PDF|Invalid PDF|PDF structure|Cannot read the array buffer|password exception/i.test(msg)) {
+    return Err.validation('PDF 文件损坏或不是有效的 PDF，无法渲染预览，请重新上传附件')
+  }
+  if (/Unsupported image type|unsupported image|Invalid image|image.*decode|corrupt/i.test(msg)) {
+    return Err.validation('图片文件损坏或格式不受支持（仅支持 JPG/PNG），请重新上传附件')
+  }
+  if (/字体|font/i.test(msg)) {
+    return Err.validation('缺少可用中文字体，无法渲染水印；请在 Ubuntu 安装 fonts-noto-cjk 后重启服务')
+  }
+  return Err.validation(`${context}失败，请检查附件文件是否完整或稍后重试`)
 }
 
 function pdfLocalOptions() {
@@ -73,11 +95,17 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(PDFJS_ROOT, 'le
 export function renderWatermark(canvas, config, expiredText = '') {
   const font = ensureChineseFont()
   const ctx = canvas.getContext('2d')
-  const alpha = Math.min(0.50, Math.max(0.10, Number(config.alpha ?? 0.25)))
-  const angle = Number(config.angle ?? -30)
-  const spacing = Math.min(320, Math.max(200, Number(config.spacing ?? 240)))
-  const fontSize = Math.min(36, Math.max(12, Number(config.fontSize ?? 18)))
-  const label = [String(config.text || '仅供对外提供使用'), expiredText].filter(Boolean).join(' ')
+  const finite = (v, min, max, def) => {
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def
+  }
+  const alpha = finite(config.alpha, 0.10, 0.50, 0.25)
+  const angle = finite(config.angle, -90, 90, -30)
+  const spacing = finite(config.spacing, 200, 320, 240)
+  const fontSize = finite(config.fontSize, 12, 36, 18)
+  // 仅移除控制字符；花括号、竖线、表情等用户原文一律按字面绘制，不解析模板
+  const safeText = String(config.text || '仅供对外提供使用').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 600)
+  const label = [safeText, expiredText].filter(Boolean).join(' ')
 
   // 根据画布亮度自适应字色，白底用深灰、深底用白色
   const sample = ctx.getImageData(0, 0, Math.min(canvas.width, 32), Math.min(canvas.height, 32)).data
@@ -103,9 +131,24 @@ export function renderWatermark(canvas, config, expiredText = '') {
   ctx.restore()
 }
 
+function isSupportedImage(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 8) return false
+  const isJpg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+  const isPng = buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+    && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
+  return isJpg || isPng
+}
+
 /** 图片附件 → 带水印 PNG Buffer */
 export async function watermarkImageBuffer(fileBuffer, config, expiredText = '') {
-  const img = await loadImage(fileBuffer)
+  if (!isSupportedImage(fileBuffer)) {
+    throw Err.validation('图片文件损坏或格式不受支持（仅支持 JPG/PNG），请重新上传附件')
+  }
+  let img
+  try { img = await loadImage(fileBuffer) } catch (e) { throw toWatermarkBusinessError(e, '图片解码') }
+  if (!img || img.width <= 0 || img.height <= 0 || img.width > 12000 || img.height > 12000) {
+    throw Err.validation('图片尺寸异常，无法渲染水印，请重新上传附件')
+  }
   const canvas = createCanvas(img.width, img.height)
   canvas.getContext('2d').drawImage(img, 0, 0)
   renderWatermark(canvas, config, expiredText)
@@ -115,22 +158,34 @@ export async function watermarkImageBuffer(fileBuffer, config, expiredText = '')
 /** 打开本地 PDF（cMap/字体/worker 全部本地化，无外网依赖） */
 export async function openPdfDocument(fileBuffer) {
   ensureChineseFont()
+  if (!Buffer.isBuffer(fileBuffer) || fileBuffer.length < 8 || fileBuffer.subarray(0, 5).toString() !== '%PDF-') {
+    throw Err.validation('PDF 文件损坏或不是有效的 PDF，无法渲染预览，请重新上传附件')
+  }
   const task = pdfjsLib.getDocument({ data: new Uint8Array(fileBuffer), ...pdfLocalOptions() })
-  const doc = await task.promise
-  return { doc, task }
+  try {
+    const doc = await task.promise
+    return { doc, task }
+  } catch (e) {
+    try { await task.destroy() } catch { /* 忽略销毁失败 */ }
+    throw toWatermarkBusinessError(e, 'PDF 解析')
+  }
 }
 
 /** 仅渲染单页为带水印 PNG（禁止一次渲染全部 PDF） */
 export async function renderPdfPagePng(doc, pageNo, config, expiredText = '') {
-  const page = await doc.getPage(pageNo)
-  const vp = page.getViewport({ scale: EXPORT_LIMITS.PDF_SCALE })
-  const canvas = createCanvas(Math.ceil(vp.width), Math.ceil(vp.height))
-  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp, canvas }).promise
-  renderWatermark(canvas, config, expiredText)
-  const png = canvas.toBuffer('image/png')
-  const out = { png, width: vp.width, height: vp.height }
-  page.cleanup()
-  return out
+  let page
+  try { page = await doc.getPage(pageNo) } catch (e) { throw toWatermarkBusinessError(e, `PDF 第 ${pageNo} 页读取`) }
+  try {
+    const vp = page.getViewport({ scale: EXPORT_LIMITS.PDF_SCALE })
+    const canvas = createCanvas(Math.ceil(vp.width), Math.ceil(vp.height))
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp, canvas }).promise
+    renderWatermark(canvas, config, expiredText)
+    return { png: canvas.toBuffer('image/png'), width: vp.width, height: vp.height }
+  } catch (e) {
+    throw toWatermarkBusinessError(e, `PDF 第 ${pageNo} 页渲染`)
+  } finally {
+    try { page.cleanup() } catch { /* 忽略清理失败 */ }
+  }
 }
 
 export async function closePdfDocument(handle) {

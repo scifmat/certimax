@@ -10,11 +10,12 @@ import { sha256 } from '../../utils/crypto.js'
 import { credentialScope } from '../../middleware/scope.js'
 import { credentialState } from '../credentials/state.js'
 import {
-  EXPORT_CATEGORIES, EXPORT_LIMITS, CATEGORY_DIR, normalizeWatermarkConfig
+  EXPORT_CATEGORIES, EXPORT_LIMITS, CATEGORY_DIR,
+  normalizeWatermarkConfig, normalizeStoredWatermarkConfig, resolveWatermarkText
 } from './constants.js'
 import {
   ensureChineseFont, watermarkImageBuffer, openPdfDocument, renderPdfPagePng,
-  closePdfDocument, composePureImagePdf
+  closePdfDocument, composePureImagePdf, toWatermarkBusinessError
 } from './watermark.js'
 
 const generatingLocks = new Set()
@@ -55,7 +56,7 @@ export function projectView(row) {
   const abs = outputAbsPath(row.output_path)
   const outputExists = !!abs && fs.existsSync(abs)
   let watermark = {}
-  try { watermark = normalizeWatermarkConfig(JSON.parse(row.watermark_config_json || '{}')) } catch { watermark = normalizeWatermarkConfig() }
+  try { watermark = normalizeStoredWatermarkConfig(JSON.parse(row.watermark_config_json || '{}')) } catch { watermark = normalizeStoredWatermarkConfig() }
   let warnings = []
   try { warnings = JSON.parse(row.warning_json || '[]') } catch { warnings = [] }
   return {
@@ -226,7 +227,7 @@ export function updateDraft(user, id, body = {}) {
   const name = body.name === undefined ? row.name : String(body.name || '').trim().slice(0, 100)
   const purpose = body.purpose === undefined ? row.purpose : String(body.purpose || '').trim().slice(0, 500)
   const existingWm = (() => { try { return JSON.parse(row.watermark_config_json || '{}') } catch { return {} } })()
-  const watermark = body.watermarkConfig ? normalizeWatermarkConfig(body.watermarkConfig) : normalizeWatermarkConfig(existingWm)
+  const watermark = body.watermarkConfig ? normalizeWatermarkConfig(body.watermarkConfig) : normalizeStoredWatermarkConfig(existingWm)
   const expiredConfirmed = body.expiredConfirmed === undefined ? row.expired_confirmed : (body.expiredConfirmed ? 1 : 0)
   const items = body.items === undefined ? null : validateSelection(user, body.items)
   db.prepare(`UPDATE certificate_export_projects SET name=?, purpose=?, watermark_config_json=?, expired_confirmed=?,
@@ -258,29 +259,53 @@ function expiredTagOf(credRow, config) {
   return '【已过期】'
 }
 
-export async function previewTemporary(user, body = {}) {
-  const file = getAttachmentForPreview(user, Number(body.fileId))
-  const watermark = normalizeWatermarkConfig(body.watermarkConfig)
-  const config = { ...watermark }
-  const abs = uploadAbsPath(file.file_path)
-  if (!fs.existsSync(abs)) throw Err.notFound('附件文件不存在')
-  const expired = body.expired ? '【已过期】' : expiredTagOf(file, config)
-  const page = Math.max(1, Number(body.page) || 1)
-  const buf = fs.readFileSync(abs)
-  if (file.file_type === 'pdf') {
-    const handle = await openPdfDocument(buf)
-    try {
-      if (page > handle.doc.numPages) throw Err.validation(`页码超出范围（共 ${handle.doc.numPages} 页）`)
-      const { png } = await renderPdfPagePng(handle.doc, page, config, expired)
-      return { png, numPages: handle.doc.numPages }
-    } finally { await closePdfDocument(handle) }
+function watermarkContext(user, project = {}) {
+  return {
+    projectName: project.name || '',
+    purpose: project.purpose || '',
+    operatorName: user.name || user.login_account || '',
+    date: nowISO().slice(0, 10)
   }
-  if (page !== 1) throw Err.validation('图片仅支持第 1 页预览')
-  const { png } = await watermarkImageBuffer(buf, config, expired)
-  return { png, numPages: 1 }
 }
 
-export async function previewSaved(user, projectId, itemId, page = 1) {
+function effectiveWatermark(config, context) {
+  return { ...config, text: resolveWatermarkText(config, context) }
+}
+
+async function renderPreviewBuffer(abs, fileType, page, config, expiredText) {
+  let buf
+  try { buf = fs.readFileSync(abs) } catch { throw Err.notFound('附件文件不存在或无法读取') }
+  try {
+    if (fileType === 'pdf') {
+      const handle = await openPdfDocument(buf)
+      try {
+        if (page > handle.doc.numPages) throw Err.validation(`页码超出范围（共 ${handle.doc.numPages} 页）`)
+        const { png } = await renderPdfPagePng(handle.doc, page, config, expiredText)
+        return { png, numPages: handle.doc.numPages }
+      } finally { await closePdfDocument(handle) }
+    }
+    if (page !== 1) throw Err.validation('图片仅支持第 1 页预览')
+    const { png } = await watermarkImageBuffer(buf, config, expiredText)
+    return { png, numPages: 1 }
+  } catch (e) {
+    throw toWatermarkBusinessError(e, '水印预览')
+  }
+}
+
+export async function previewTemporary(user, body = {}) {
+  const fileId = Number(body.fileId)
+  if (!Number.isInteger(fileId) || fileId <= 0) throw Err.validation('附件标识无效')
+  const file = getAttachmentForPreview(user, fileId)
+  const watermark = normalizeWatermarkConfig(body.watermarkConfig)
+  const config = effectiveWatermark(watermark, watermarkContext(user, { name: body.projectName, purpose: body.purpose }))
+  const expired = expiredTagOf(file, config)
+  const abs = uploadAbsPath(file.file_path)
+  if (!fs.existsSync(abs)) throw Err.notFound('附件文件不存在')
+  const page = Math.max(1, Number(body.page) || 1)
+  return renderPreviewBuffer(abs, file.file_type, page, config, expired)
+}
+
+export async function previewSaved(user, projectId, itemId, page = 1, overrideWatermarkConfig = null) {
   assertProjectAccess(user, projectId)
   const db = getDb()
   const item = db.prepare(`SELECT i.*, f.file_path, f.file_type FROM certificate_export_items i
@@ -288,24 +313,15 @@ export async function previewSaved(user, projectId, itemId, page = 1) {
     WHERE i.id = ? AND i.project_id = ? AND f.deleted_at IS NULL`).get(itemId, projectId)
   if (!item) throw Err.notFound('预览项不存在')
   const file = getAttachmentForPreview(user, item.file_id)
-  const project = db.prepare('SELECT watermark_config_json, expired_confirmed FROM certificate_export_projects WHERE id=?').get(projectId)
-  const config = (() => { try { return normalizeWatermarkConfig(JSON.parse(project.watermark_config_json || '{}')) } catch { return normalizeWatermarkConfig() } })()
+  const project = db.prepare('SELECT name, purpose, watermark_config_json, expired_confirmed FROM certificate_export_projects WHERE id=?').get(projectId)
+  const raw = (() => { try { return JSON.parse(project.watermark_config_json || '{}') } catch { return {} } })()
+  const watermark = overrideWatermarkConfig ? normalizeWatermarkConfig(overrideWatermarkConfig) : normalizeStoredWatermarkConfig(raw)
+  const config = effectiveWatermark(watermark, watermarkContext(user, project))
   const expired = expiredTagOf(file, config)
   const abs = uploadAbsPath(file.file_path || item.file_path)
   if (!fs.existsSync(abs)) throw Err.notFound('附件文件不存在')
-  const buf = fs.readFileSync(abs)
   const p = Math.max(1, Number(page) || 1)
-  if (file.file_type === 'pdf') {
-    const handle = await openPdfDocument(buf)
-    try {
-      if (p > handle.doc.numPages) throw Err.validation(`页码超出范围（共 ${handle.doc.numPages} 页）`)
-      const { png } = await renderPdfPagePng(handle.doc, p, config, expired)
-      return { png, numPages: handle.doc.numPages }
-    } finally { await closePdfDocument(handle) }
-  }
-  if (p !== 1) throw Err.validation('图片仅支持第 1 页预览')
-  const { png } = await watermarkImageBuffer(buf, config, expired)
-  return { png, numPages: 1 }
+  return renderPreviewBuffer(abs, file.file_type, p, config, expired)
 }
 
 function zipDirectory(srcDir, outFile) {
@@ -339,7 +355,9 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     const purpose = String(project.purpose || '').trim()
     if (!name) throw Err.validation('生成前请填写项目名称')
     if (!purpose) throw Err.validation('生成前请填写项目用途')
-    const configWatermark = normalizeWatermarkConfig((() => { try { return JSON.parse(project.watermark_config_json || '{}') } catch { return {} } })())
+    const configWatermark = normalizeStoredWatermarkConfig((() => { try { return JSON.parse(project.watermark_config_json || '{}') } catch { return {} } })())
+    const resolvedWatermarkText = resolveWatermarkText(configWatermark, watermarkContext(user, project))
+    const renderConfig = { ...configWatermark, text: resolvedWatermarkText }
     ensureChineseFont()
 
     const items = db.prepare(`SELECT i.*, c.name AS credential_name, c.category, c.subcategory, c.expiry_date, c.is_long_term,
@@ -374,7 +392,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     if (items.length > EXPORT_LIMITS.MAX_FILES) throw Err.validation(`单次最多导出 ${EXPORT_LIMITS.MAX_FILES} 个附件，请拆分项目`)
     if (totalBytes > EXPORT_LIMITS.MAX_TOTAL_BYTES) throw Err.validation('源文件总大小超过 200MB 上限，请拆分项目')
 
-    const expiringItems = items.filter((it) => expiredTagOf(it, configWatermark))
+    const expiringItems = items.filter((it) => expiredTagOf(it, renderConfig))
     if (expiringItems.length && !project.expired_confirmed) {
       throw Err.validation('已选凭证包含已过期证照，请先确认已知悉并标注「已过期」后再生成')
     }
@@ -384,25 +402,36 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     if (expiringItems.length) warnings.push({ type: 'EXPIRED', count: expiringItems.length, message: `${expiringItems.length} 个已过期证照已追加【已过期】标注` })
     const manifestRows = []
     const usedPaths = new Set()
+    const usedStems = new Set()
     const generatedPages = []
 
     for (let i = 0; i < expanded.length; i++) {
       const it = expanded[i]
-      const expiredTag = expiredTagOf(it, configWatermark)
+      const expiredTag = expiredTagOf(it, renderConfig)
       const baseDir = CATEGORY_DIR[it.category] || CATEGORY_DIR.QUALIFICATION
       const dirs = [baseDir]
       if (it.category === 'PERSONAL') {
         dirs.push(`${sanitizeName(it.person_group_name || personGroupOf(it).personGroupName, 40)}_${sanitizeName(it.person_unique_id || personGroupOf(it).personUniqueId, 60)}`)
       }
       dirs.push(`${it.credential_id}_${sanitizeName(it.credential_name, 60)}`)
-      const stem = `${String(i + 1).padStart(2, '0')}_${sanitizeName(it.file_name.replace(/\.[^.]+$/, ''), 60)}`
+      const dirKey = dirs.join('/')
+      const baseStem = sanitizeName(it.file_name.replace(/\.[^.]+$/, ''), 60)
+      const stem = `${String(i + 1).padStart(2, '0')}_${baseStem}`
       const ext = it.file_type === 'pdf' ? 'pdf' : 'png'
-      let rel = [...dirs, `${stem}.${ext}`].join('/')
+      // 同一目录内按清洗后的原始文件名判重（忽略序号前缀），避免 01_同名.png / 02_同名.png 覆盖歧义
+      const nameKey = `${dirKey}/${baseStem}.${ext}`
+      let finalStem = stem
       let seq = 2
-      while (usedPaths.has(rel)) {
-        rel = [...dirs, `${stem}_${seq}.${ext}`].join('/')
+      if (usedStems.has(nameKey)) {
+        finalStem = `${stem}_2`
+        seq = 3
+      }
+      while (usedPaths.has(`${dirKey}/${finalStem}.${ext}`)) {
+        finalStem = `${stem}_${seq}`
         seq++
       }
+      usedStems.add(nameKey)
+      const rel = `${dirKey}/${finalStem}.${ext}`
       usedPaths.add(rel)
       const dest = path.join(tempDir, rel)
       fs.mkdirSync(path.dirname(dest), { recursive: true })
@@ -421,7 +450,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
               throw Err.validation(`PDF 总页数超过 ${EXPORT_LIMITS.MAX_PDF_PAGES} 页上限，请拆分项目`)
             }
             for (let p = 1; p <= pageCount; p++) {
-              const pageBuf = await renderPdfPagePng(handle.doc, p, configWatermark, expiredTag)
+              const pageBuf = await renderPdfPagePng(handle.doc, p, renderConfig, expiredTag)
               generatedPages.push(pageBuf)
             }
             const pdfBytes = await composePureImagePdf(generatedPages.splice(0))
@@ -429,13 +458,14 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
             outputSha = sha256(pdfBytes)
           } finally { await closePdfDocument(handle) }
         } else {
-          const { png } = await watermarkImageBuffer(srcBuf, configWatermark, expiredTag)
+          const { png } = await watermarkImageBuffer(srcBuf, renderConfig, expiredTag)
           fs.writeFileSync(dest, png)
           outputSha = sha256(png)
         }
       } catch (e) {
+        const business = toWatermarkBusinessError(e, `${it.file_name} 水印生成`)
         status = 'FAILED'
-        error = e.message || '水印渲染失败'
+        error = business.message || '水印渲染失败'
         warnings.push({ type: 'ITEM_FAILED', credentialId: it.credential_id, fileName: it.file_name, message: error })
         if (fs.existsSync(dest)) { try { fs.unlinkSync(dest) } catch {} }
       }
@@ -449,7 +479,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
         status: expiredTag ? '已过期' : (it.is_long_term ? '长期有效' : '正常'),
         expiryDate: it.expiry_date || '', expiredMark: expiredTag ? '已过期' : '',
         fileId: it.file_id, fileName: it.file_name, outputPath: status === 'DONE' ? rel : '',
-        sha256: outputSha, watermarkText: configWatermark.text + (expiredTag ? ' ' + expiredTag : ''),
+        sha256: outputSha, watermarkText: resolvedWatermarkText + (expiredTag ? ' ' + expiredTag : ''),
         result: error || 'SUCCESS', pageCount
       })
     }
@@ -466,7 +496,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     const readme = [
       `项目名称：${name}`, `项目用途：${purpose}`,
       `生成时间：${nowISO().slice(0, 19).replace('T', ' ')}`, `操作人：${user.name || user.login_account}`,
-      `水印文案：${configWatermark.text}`,
+      `水印文案：${resolvedWatermarkText}`,
       `水印参数：透明度 ${configWatermark.alpha} / 角度 ${configWatermark.angle}° / 密度 ${configWatermark.spacing}px`,
       '',
       '【防篡改说明】图片为带水印 PNG，PDF 为每页水印后位图合成的多页纯图 PDF，无矢量文本层，可提高水印移除与替换成本；但纯图水印不替代加密签名或数字证书，不作为具备法律抗抵赖能力的证明。',
@@ -503,7 +533,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
         .run(String(e.message || e).slice(0, 500), user.id, nowISO(), id)
     } catch { /* 忽略状态写入失败 */ }
     if (outFile && fs.existsSync(outFile)) { try { fs.unlinkSync(outFile) } catch {} }
-    throw e
+    throw e && typeof e.status === 'number' ? e : toWatermarkBusinessError(e, '证照导出生成')
   } finally {
     generatingLocks.delete(lockKey)
     try { fs.rmSync(tempDir, { recursive: true, force: true }) } catch {}

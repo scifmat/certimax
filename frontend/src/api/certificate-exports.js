@@ -9,7 +9,7 @@ export const certificateExportsApi = {
   saveDraft: (id, body) => request.put(`/certificate-exports/${id}/draft`, body),
   previewTemporary: async (body) => {
     const res = await fetch('/api/certificate-exports/preview', {
-      method: 'POST', credentials: 'include',
+      method: 'POST', credentials: 'include', cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify(body)
     })
@@ -19,9 +19,11 @@ export const certificateExportsApi = {
     }
     return { blob: await res.blob(), numPages: Number(res.headers.get('X-PDF-Pages')) || 1 }
   },
-  previewSaved: async (id, itemId, page) => {
-    const res = await fetch(`/api/certificate-exports/${id}/preview?itemId=${itemId}&page=${page}`, {
-      credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  previewSaved: async (id, itemId, page, watermarkConfig = null) => {
+    const q = new URLSearchParams({ itemId: String(itemId), page: String(page) })
+    if (watermarkConfig) q.set('watermarkConfig', JSON.stringify(watermarkConfig))
+    const res = await fetch(`/api/certificate-exports/${id}/preview?${q.toString()}`, {
+      credentials: 'include', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' }
     })
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))

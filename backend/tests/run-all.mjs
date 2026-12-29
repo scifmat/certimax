@@ -214,7 +214,7 @@ async function main() {
     console.log('CI 模式：跳过交付库校验（CI 不持有本地交付库）')
   }
 
-  const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2', 'alpha13', 'alpha14', 'alpha15', 'alpha17', 'alpha19', 'alpha20', 'alpha21']
+  const phases = phaseArg === 'all' ? ['1', '2', '3', '4', '5', '6', 'qa', 'r2', 'alpha13', 'alpha14', 'alpha15', 'alpha17', 'alpha19', 'alpha20', 'alpha21', 'alpha22']
     : phaseArg === 'ci' ? ['ci'] : phaseArg === 'e2e' ? ['e2e'] : [phaseArg]
   try {
     if (phases.includes('1')) {
@@ -297,6 +297,13 @@ async function main() {
     await runScenario({ name: 'alpha21-e2e', testFile: 'tests/integration/alpha21-e2e.test.mjs', needsFrontend: true, adminPwd: 'A21Web@Root2026!',
       backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
   }
+  if (phases.includes('alpha22')) {
+    await runScenario({ name: 'alpha22-certificate-exports', testFile: 'tests/integration/alpha22-certificate-exports.test.mjs',
+      backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
+    await runBuild()
+    await runScenario({ name: 'alpha22-e2e', testFile: 'tests/integration/alpha22-e2e.test.mjs', needsFrontend: true, adminPwd: 'A22Web@Root2026!',
+      backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
+  }
   if (phases.includes('e2e')) {
     // 仅浏览器 E2E 场景（CI 独立 job 使用）；需前端 dev + Chromium（CHROME_PATH 可覆盖）
     await runScenario({ name: 'e2e-phase1', testFile: 'tests/integration/frontend-e2e.test.mjs', needsFrontend: true })
@@ -318,6 +325,8 @@ async function main() {
     await runScenario({ name: 'e2e-alpha19', testFile: 'tests/integration/alpha19-e2e.test.mjs', needsFrontend: true, adminPwd: 'A19Web@Root2026!' })
     await runScenario({ name: 'e2e-alpha20', testFile: 'tests/integration/alpha20-ui.test.mjs', needsFrontend: true, adminPwd: 'A20Web@Root2026!' })
     await runScenario({ name: 'e2e-alpha21', testFile: 'tests/integration/alpha21-e2e.test.mjs', needsFrontend: true, adminPwd: 'A21Web@Root2026!',
+      backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
+    await runScenario({ name: 'e2e-alpha22', testFile: 'tests/integration/alpha22-e2e.test.mjs', needsFrontend: true, adminPwd: 'A22Web@Root2026!',
       backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
   }
   if (phases.includes('ci')) {
@@ -344,6 +353,8 @@ async function main() {
     await runScenario({ name: 'ci-alpha17-category', testFile: 'tests/integration/alpha17-category.test.mjs' })
     await runScenario({ name: 'ci-alpha19-branding', testFile: 'tests/integration/alpha19-branding.test.mjs' })
     await runScenario({ name: 'ci-alpha21-certificate-exports', testFile: 'tests/integration/alpha21-certificate-exports.test.mjs',
+      backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
+    await runScenario({ name: 'ci-alpha22-certificate-exports', testFile: 'tests/integration/alpha22-certificate-exports.test.mjs',
       backendEnv: { CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT: '600', CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT: '50' } })
   }
   } finally {

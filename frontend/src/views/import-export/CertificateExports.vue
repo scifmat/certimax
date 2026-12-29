@@ -28,7 +28,7 @@
       <el-table-column label="水印摘要" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
           <div>{{ row.watermarkConfig?.text || '—' }}</div>
-          <div class="cm-muted cm-small">透明度 {{ row.watermarkConfig?.alpha }} · {{ row.watermarkConfig?.angle }}°</div>
+          <div class="cm-muted cm-small">透明度 {{ row.watermarkConfig?.alpha }} · {{ row.watermarkConfig?.angle }}°<span v-if="autoAppendLabels(row.watermarkConfig)"> · 自动附加：{{ autoAppendLabels(row.watermarkConfig) }}</span></div>
         </template>
       </el-table-column>
       <el-table-column label="告警" min-width="160">
@@ -71,6 +71,10 @@ const loading = ref(false)
 const busyId = ref(null)
 const STATUS_LABEL = { DRAFT: '草稿', GENERATING: '生成中', COMPLETED: '已完成', FAILED: '生成失败' }
 const STATUS_TYPE = { DRAFT: 'info', GENERATING: 'primary', COMPLETED: 'success', FAILED: 'danger' }
+const AUTO_LABELS = [['appendProjectName', '项目名'], ['appendPurpose', '用途'], ['appendDate', '日期'], ['appendOperator', '操作人']]
+function autoAppendLabels(wm) {
+  return AUTO_LABELS.filter(([k]) => wm?.[k]).map(([, label]) => label).join('/')
+}
 
 async function loadData() {
   loading.value = true
