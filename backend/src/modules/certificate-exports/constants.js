@@ -1,4 +1,4 @@
-// 证照导出常量与默认配置（v2 方案；alpha.22 起水印文字改为自由文本 + 可选自动附加信息）
+// 证照导出常量与默认配置（v2 方案；alpha.23 起水印内容由项目信息自动勾选生成，支持无水印导出）
 import { Err } from '../../utils/response.js'
 
 export const EXPORT_CATEGORIES = ['QUALIFICATION', 'PERSONAL']
@@ -16,14 +16,19 @@ export const EXPORT_LIMITS = {
 
 export const WATERMARK_TEXT_MAX = 200
 export const AUTO_APPEND_SEPARATOR = ' · '
+export const DEFAULT_WATERMARK_COLOR = '#475569'
 
 export const DEFAULT_WATERMARK = {
-  text: '仅供对外提供使用',
+  enabled: true,
+  text: '', // 仅用于兼容 alpha.21/22 历史自定义文字；新界面不提供自由文本输入
+  color: DEFAULT_WATERMARK_COLOR,
+  fontSize: 18,
+  scale: 1,
   alpha: 0.25,
   angle: -30,
   spacing: 240,
-  fontSize: 18,
   appendExpired: true,
+  // 后端默认关闭以兼容既有 API 调用；前端新建界面默认勾选「项目名称」「项目用途」
   appendProjectName: false,
   appendPurpose: false,
   appendDate: false,
@@ -38,7 +43,7 @@ const LEGACY_PLACEHOLDERS = [
   { key: 'appendOperator', pattern: /\{操作人\}/g }
 ]
 
-/** 校验并归一化自由文本水印配置；花括号、竖线等特殊字符作为原文保留，不解释模板 */
+/** 校验并归一化水印配置；花括号、竖线等特殊字符作为原文保留，不解释模板 */
 export function normalizeWatermarkConfig(raw = {}) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const text = String(src.text ?? '').trim()
@@ -49,21 +54,25 @@ export function normalizeWatermarkConfig(raw = {}) {
     const n = Number(v)
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def
   }
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(src.color || '')) ? String(src.color).toUpperCase() : DEFAULT_WATERMARK_COLOR
   return {
-    text: text || DEFAULT_WATERMARK.text,
+    enabled: src.enabled === undefined ? DEFAULT_WATERMARK.enabled : !!src.enabled,
+    text,
+    color,
+    fontSize: num(src.fontSize, 12, 36, DEFAULT_WATERMARK.fontSize),
+    scale: num(src.scale, 0.5, 2, DEFAULT_WATERMARK.scale),
     alpha: num(src.alpha, 0.10, 0.50, DEFAULT_WATERMARK.alpha),
     angle: num(src.angle, -90, 90, DEFAULT_WATERMARK.angle),
     spacing: num(src.spacing, 200, 320, DEFAULT_WATERMARK.spacing),
-    fontSize: num(src.fontSize, 12, 36, DEFAULT_WATERMARK.fontSize),
     appendExpired: src.appendExpired === undefined ? DEFAULT_WATERMARK.appendExpired : !!src.appendExpired,
-    appendProjectName: !!src.appendProjectName,
-    appendPurpose: !!src.appendPurpose,
-    appendDate: !!src.appendDate,
-    appendOperator: !!src.appendOperator
+    appendProjectName: src.appendProjectName === undefined ? DEFAULT_WATERMARK.appendProjectName : !!src.appendProjectName,
+    appendPurpose: src.appendPurpose === undefined ? DEFAULT_WATERMARK.appendPurpose : !!src.appendPurpose,
+    appendDate: src.appendDate === undefined ? DEFAULT_WATERMARK.appendDate : !!src.appendDate,
+    appendOperator: src.appendOperator === undefined ? DEFAULT_WATERMARK.appendOperator : !!src.appendOperator
   }
 }
 
-/** 读取数据库旧配置时安全降级：把旧花括号占位符转换为「自由文本 + 自动附加开关」 */
+/** 读取数据库旧配置时安全降级：把旧花括号占位符转换为「附加开关」，避免新界面出现占位符或 500 */
 export function normalizeStoredWatermarkConfig(raw = {}) {
   const src = raw && typeof raw === 'object' ? raw : {}
   let text = String(src.text ?? '')
@@ -80,12 +89,13 @@ export function normalizeStoredWatermarkConfig(raw = {}) {
   text = text.replace(/(\s*·\s*){2,}/g, AUTO_APPEND_SEPARATOR)
     .replace(/^\s*·\s*|\s*·\s*$/g, '')
     .trim()
-  return normalizeWatermarkConfig({ ...src, ...auto, text: text || DEFAULT_WATERMARK.text })
+  return normalizeWatermarkConfig({ ...src, ...auto, text })
 }
 
-/** 预览、草稿保存与正式生成共用的最终水印文字：自由文本 + 已勾选自动附加项（固定分隔符） */
+/** 预览、草稿保存与正式生成共用的最终水印文字；关闭水印或无内容时返回空串 */
 export function resolveWatermarkText(config, context = {}) {
-  const parts = [String(config?.text || DEFAULT_WATERMARK.text).trim()]
+  if (config?.enabled === false) return ''
+  const parts = [String(config?.text || '').trim()]
   const date = context.date || new Date().toISOString().slice(0, 10)
   if (config?.appendProjectName && context.projectName) parts.push(String(context.projectName).trim())
   if (config?.appendPurpose && context.purpose) parts.push(String(context.purpose).trim())

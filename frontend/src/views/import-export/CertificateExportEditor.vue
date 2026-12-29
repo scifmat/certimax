@@ -22,36 +22,57 @@
 
         <div class="cm-card" style="margin-bottom: 12px">
           <div class="cm-section-title">② 水印配置</div>
-          <el-form label-width="92px" size="small">
-            <el-form-item label="水印文字">
-              <el-input v-model="form.watermarkConfig.text" maxlength="200" show-word-limit
-                placeholder="如：仅用于XX项目投标使用 / 仅供对外提供使用" @input="markDirty" />
-              <div class="cm-muted cm-small cm-wm-hint">自由填写任意文字（≤200 字符），花括号、竖线等特殊字符按原文显示；留空时生成使用默认值「仅供对外提供使用」。</div>
-            </el-form-item>
-            <el-form-item label="自动附加">
-              <div class="cm-wm-auto">
-                <div class="cm-wm-auto-checks">
-                  <el-checkbox v-model="form.watermarkConfig.appendProjectName" @change="markDirty">项目名</el-checkbox>
-                  <el-checkbox v-model="form.watermarkConfig.appendPurpose" @change="markDirty">用途</el-checkbox>
-                  <el-checkbox v-model="form.watermarkConfig.appendDate" @change="markDirty">日期</el-checkbox>
-                  <el-checkbox v-model="form.watermarkConfig.appendOperator" @change="markDirty">操作人</el-checkbox>
-                </div>
-                <div class="cm-muted cm-small">勾选后由后端按「 · 」自动附加到水印文字后，无需手写占位符。</div>
+          <div class="cm-wm-grid">
+            <div class="cm-wm-row cm-wm-row-full">
+              <div class="cm-wm-label">启用水印</div>
+              <el-switch v-model="form.watermarkConfig.enabled" active-text="加水印" inactive-text="不加水印" @change="markDirty" />
+            </div>
+            <div class="cm-wm-row cm-wm-row-full">
+              <div class="cm-wm-label">水印内容</div>
+              <div class="cm-wm-checks">
+                <el-checkbox v-model="form.watermarkConfig.appendProjectName" :disabled="!form.watermarkConfig.enabled" @change="markDirty">项目名称</el-checkbox>
+                <el-checkbox v-model="form.watermarkConfig.appendPurpose" :disabled="!form.watermarkConfig.enabled" @change="markDirty">项目用途</el-checkbox>
+                <el-checkbox v-model="form.watermarkConfig.appendDate" :disabled="!form.watermarkConfig.enabled" @change="markDirty">日期</el-checkbox>
+                <el-checkbox v-model="form.watermarkConfig.appendOperator" :disabled="!form.watermarkConfig.enabled" @change="markDirty">操作人</el-checkbox>
               </div>
-            </el-form-item>
-            <el-form-item label="透明度">
-              <el-slider v-model="form.watermarkConfig.alpha" :min="0.10" :max="0.50" :step="0.01" style="width: 100%" @input="markDirty" />
-            </el-form-item>
-            <el-form-item label="倾斜角度">
-              <el-slider v-model="form.watermarkConfig.angle" :min="-90" :max="90" :step="5" style="width: 100%" @input="markDirty" />
-            </el-form-item>
-            <el-form-item label="平铺密度">
-              <el-slider v-model="form.watermarkConfig.spacing" :min="200" :max="320" :step="10" style="width: 100%" @input="markDirty" />
-            </el-form-item>
-            <el-form-item label="过期标注">
-              <el-switch v-model="form.watermarkConfig.appendExpired" active-text="自动追加【已过期】" @change="markDirty" />
-            </el-form-item>
-          </el-form>
+            </div>
+            <div class="cm-wm-row">
+              <div class="cm-wm-label">水印字号</div>
+              <el-slider v-model="form.watermarkConfig.fontSize" :min="12" :max="36" :step="1" :disabled="!form.watermarkConfig.enabled" @input="markDirty" />
+              <span class="cm-wm-val">{{ form.watermarkConfig.fontSize }}px</span>
+            </div>
+            <div class="cm-wm-row">
+              <div class="cm-wm-label">整体缩放</div>
+              <el-slider v-model="form.watermarkConfig.scale" :min="0.5" :max="2" :step="0.05" :format-tooltip="(v) => `${Math.round(v * 100)}%`" :disabled="!form.watermarkConfig.enabled" @input="markDirty" />
+              <span class="cm-wm-val">{{ Math.round(form.watermarkConfig.scale * 100) }}%</span>
+            </div>
+            <div class="cm-wm-row">
+              <div class="cm-wm-label">透明度</div>
+              <el-slider v-model="form.watermarkConfig.alpha" :min="0.10" :max="0.50" :step="0.01" :format-tooltip="(v) => `${Math.round(v * 100)}%`" :disabled="!form.watermarkConfig.enabled" @input="markDirty" />
+              <span class="cm-wm-val">{{ Math.round(form.watermarkConfig.alpha * 100) }}%</span>
+            </div>
+            <div class="cm-wm-row">
+              <div class="cm-wm-label">倾斜角度</div>
+              <el-slider v-model="form.watermarkConfig.angle" :min="-90" :max="90" :step="5" :disabled="!form.watermarkConfig.enabled" @input="markDirty" />
+              <span class="cm-wm-val">{{ form.watermarkConfig.angle }}°</span>
+            </div>
+            <div class="cm-wm-row">
+              <div class="cm-wm-label">平铺密度</div>
+              <el-slider v-model="form.watermarkConfig.spacing" :min="200" :max="320" :step="10" :disabled="!form.watermarkConfig.enabled" @input="markDirty" />
+              <span class="cm-wm-val">{{ form.watermarkConfig.spacing }}px</span>
+            </div>
+            <div class="cm-wm-row">
+              <div class="cm-wm-label">水印颜色</div>
+              <el-color-picker v-model="form.watermarkConfig.color" size="small"
+                :predefine="['#475569', '#94a3b8', '#dc2626', '#2563eb', '#ffffff', '#000000']"
+                :disabled="!form.watermarkConfig.enabled" @change="markDirty" />
+            </div>
+            <div class="cm-wm-row cm-wm-row-full">
+              <div class="cm-wm-label">过期标注</div>
+              <el-switch v-model="form.watermarkConfig.appendExpired" active-text="自动追加【已过期】"
+                :disabled="!form.watermarkConfig.enabled" @change="markDirty" />
+            </div>
+          </div>
         </div>
 
         <div class="cm-card">
@@ -129,7 +150,7 @@
       <!-- 右栏：粘性同源预览区 -->
       <div class="cm-export-right">
         <div class="cm-card cm-export-preview">
-          <div class="cm-section-title">水印预览（后端同源）</div>
+          <div class="cm-section-title">水印预览</div>
           <div v-if="previewItem" class="cm-preview-head">
             <el-select v-model="previewItemKey" size="small" placeholder="切换预览附件" style="width: 100%" @change="onPreviewItemChange">
               <el-option v-for="(it, i) in form.items" :key="`${it.credentialId}:${it.fileId}`" :value="`${it.credentialId}:${it.fileId}`"
@@ -141,30 +162,32 @@
               <el-button size="small" :disabled="previewPage >= previewTotalPages" @click="changePage(previewPage + 1)">下一页</el-button>
             </div>
           </div>
-          <div v-else class="cm-muted cm-small" style="padding: 30px 0; text-align: center">勾选证照附件后显示水印预览</div>
           <div v-loading="previewLoading" class="cm-preview-body">
             <img v-if="previewUrl" :src="previewUrl" alt="水印预览" />
             <div v-else-if="previewError" class="cm-danger-text cm-small" style="text-align: center; padding: 20px">{{ previewError }}</div>
+            <div v-else class="cm-muted cm-small" style="text-align: center">勾选证照附件后显示水印预览</div>
           </div>
-          <div class="cm-muted cm-small" style="margin-top: 10px; line-height: 1.6">
+          <div class="cm-muted cm-small cm-preview-desc">
             预览与正式成品由后端同一渲染函数生成；图片输出带水印 PNG，PDF 逐页栅格化合成多页纯图 PDF。纯图水印提高篡改成本，但不替代加密签名，不作为具备法律抗抵赖能力的证明。
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="cm-card cm-export-actions">
-      <el-button @click="goBack">取消</el-button>
-      <el-button :loading="saving" @click="saveDraft">保存草稿</el-button>
-      <el-button type="primary" :loading="generating" @click="generate">生成并打包</el-button>
-      <span v-if="result" class="cm-muted cm-small" style="margin-left: 12px">
-        已生成 {{ result.outputName }}（{{ result.itemCount }} 项） ·
-        <el-button link type="primary" size="small" @click="doDownload">下载</el-button>
-      </span>
+      <!-- 左下角操作栏与告警：与左列同属左侧区域，使右侧预览列可延伸至视口底部 -->
+      <div class="cm-export-bottom">
+        <div class="cm-card cm-export-actions">
+          <el-button @click="goBack">取消</el-button>
+          <el-button :loading="saving" @click="saveDraft">保存草稿</el-button>
+          <el-button type="primary" :loading="generating" @click="generate">生成并打包</el-button>
+          <span v-if="result" class="cm-muted cm-small" style="margin-left: 12px">
+            已生成 {{ result.outputName }}（{{ result.itemCount }} 项） ·
+            <el-button link type="primary" size="small" @click="doDownload">下载</el-button>
+          </span>
+        </div>
+        <el-alert v-if="lastWarnings.length" type="warning" :closable="false" show-icon style="margin-top: 10px"
+          :title="`告警明细：${lastWarnings.map((w) => w.message || w.type).join('；')}`" />
+      </div>
     </div>
-
-    <el-alert v-if="lastWarnings.length" type="warning" :closable="false" show-icon style="margin-top: 10px"
-      :title="`告警明细：${lastWarnings.map((w) => w.message || w.type).join('；')}`" />
   </div>
 </template>
 
@@ -178,8 +201,9 @@ import { CATEGORIES } from '@/utils/constants'
 import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 
 const DEFAULT_WATERMARK = {
-  text: '仅供对外提供使用', alpha: 0.25, angle: -30, spacing: 240, fontSize: 18,
-  appendExpired: true, appendProjectName: false, appendPurpose: false, appendDate: false, appendOperator: false
+  enabled: true, text: '', color: '#475569', fontSize: 18, scale: 1,
+  alpha: 0.25, angle: -30, spacing: 240,
+  appendExpired: true, appendProjectName: true, appendPurpose: true, appendDate: false, appendOperator: false
 }
 
 const route = useRoute()
@@ -368,15 +392,7 @@ watch(() => ({ ...form.watermarkConfig }), () => { if (previewItem.value) schedu
 watch(() => [form.name, form.purpose], () => { if (previewItem.value) schedulePreview() })
 
 // ---------- 草稿与生成 ----------
-function ensureWatermarkText() {
-  if (!String(form.watermarkConfig.text || '').trim()) {
-    form.watermarkConfig.text = DEFAULT_WATERMARK.text
-    ElMessage.warning(`水印文字为空，已使用默认值「${DEFAULT_WATERMARK.text}」`)
-  }
-}
-
-async function saveDraft() {
-  ensureWatermarkText()
+async function saveDraft({ navigate = true } = {}) {
   saving.value = true
   try {
     const payload = {
@@ -389,7 +405,7 @@ async function saveDraft() {
       : await certificateExportsApi.create(payload)
     dirty.value = false
     if (!projectId.value) {
-      await router.replace(`/import-export/certificate-exports/${data.id}/edit`)
+      if (navigate) await router.replace(`/import-export/certificate-exports/${data.id}/edit`)
     } else {
       applyProject(data)
     }
@@ -400,7 +416,8 @@ async function saveDraft() {
 
 async function ensureSaved() {
   if (dirty.value || !projectId.value) {
-    const id = await saveDraft()
+    // 生成流程中先不跳转，避免 router-view 按 path 重建导致生成结果丢失
+    const id = await saveDraft({ navigate: false })
     if (!id) throw new Error('草稿保存失败，请重试')
     return id
   }
@@ -414,16 +431,22 @@ async function generate() {
   if (form.items.some((it) => it.expired) && !form.expiredConfirmed) {
     ElMessage.warning('已选凭证包含已过期证照，请先确认标注'); return
   }
-  ensureWatermarkText()
+  if (projectId.value && result.value && dirty.value) {
+    ElMessage.warning('当前项目已生成，修改配置请新建导出项目'); return
+  }
   generating.value = true
+  let savedId = null
   try {
-    const id = await ensureSaved()
-    const data = await certificateExportsApi.generate(id)
+    savedId = await ensureSaved()
+    const data = await certificateExportsApi.generate(savedId)
     dirty.value = false
     result.value = data
     lastWarnings.value = data.warnings || []
     ElMessage.success(`导出包已生成：${data.outputName || ''}`)
-  } catch (e) { ElMessage.error(e.message || '生成失败') } finally { generating.value = false }
+  } catch (e) { ElMessage.error(e.message || '生成失败') } finally {
+    generating.value = false
+    if (!projectId.value && savedId) await router.replace(`/import-export/certificate-exports/${savedId}/edit`)
+  }
 }
 
 function doDownload() {
@@ -457,20 +480,34 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.cm-export-workbench { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 12px; align-items: start; }
-.cm-export-right { position: sticky; top: 8px; }
-.cm-export-preview .cm-preview-body { min-height: 360px; max-height: 620px; overflow: auto; display: flex; align-items: center; justify-content: center; background: #f4f6fa; border-radius: 6px; padding: 8px; }
-.cm-export-preview img { max-width: 100%; max-height: 600px; box-shadow: 0 4px 16px rgba(15, 29, 54, 0.12); }
+.cm-export-workbench { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); grid-template-rows: auto auto; grid-template-areas: "left right" "bottom right"; gap: 12px; align-items: start; }
+.cm-export-left { grid-area: left; min-width: 0; }
+.cm-export-bottom { grid-area: bottom; min-width: 0; }
+/* 右侧预览卡片随视口延伸，底部留约 23px；sticky 顶部 34px 与初始位置一致，滚动不跳动 */
+.cm-export-right { grid-area: right; position: sticky; top: 34px; min-width: 0; }
+.cm-export-preview { box-sizing: border-box; display: flex; flex-direction: column; height: calc(100vh - 130px); min-height: 420px; overflow: hidden; }
+.cm-export-preview .cm-section-title, .cm-preview-head, .cm-preview-desc { flex: 0 0 auto; }
+.cm-export-preview .cm-preview-body { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; background: #f4f6fa; border-radius: 6px; padding: 8px; }
+.cm-export-preview img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 4px 16px rgba(15, 29, 54, 0.12); }
 .cm-preview-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .cm-preview-pager { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--cm-text-secondary); }
+.cm-preview-desc { margin-top: 10px; line-height: 1.6; }
 .cm-export-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.cm-export-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.cm-export-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cm-filter-toggle { float: right; }
-.cm-wm-hint { line-height: 1.5; width: 100%; margin-top: 4px; }
-.cm-wm-auto { width: 100%; line-height: 1.5; }
-.cm-wm-auto-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 4px; }
+.cm-wm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; row-gap: 8px; align-items: center; }
+.cm-wm-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cm-wm-row-full { grid-column: 1 / -1; }
+.cm-wm-label { flex: 0 0 62px; font-size: 12px; color: var(--cm-text-secondary); }
+.cm-wm-row .el-slider { flex: 1 1 auto; min-width: 80px; }
+.cm-wm-val { flex: 0 0 40px; text-align: right; font-size: 12px; color: var(--cm-text-secondary); }
+.cm-wm-checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 @media (max-width: 1450px) {
-  .cm-export-workbench { grid-template-columns: 1fr; }
+  .cm-export-workbench { grid-template-columns: 1fr; grid-template-rows: auto; grid-template-areas: "left" "right" "bottom"; }
   .cm-export-right { position: static; }
+  .cm-export-bottom { margin-top: 12px; }
+}
+@media (max-width: 760px) {
+  .cm-wm-grid { grid-template-columns: 1fr; }
 }
 </style>

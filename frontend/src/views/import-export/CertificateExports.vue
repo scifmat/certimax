@@ -27,8 +27,10 @@
       </el-table-column>
       <el-table-column label="水印摘要" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
-          <div>{{ row.watermarkConfig?.text || '—' }}</div>
-          <div class="cm-muted cm-small">透明度 {{ row.watermarkConfig?.alpha }} · {{ row.watermarkConfig?.angle }}°<span v-if="autoAppendLabels(row.watermarkConfig)"> · 自动附加：{{ autoAppendLabels(row.watermarkConfig) }}</span></div>
+          <div>{{ row.watermarkConfig?.enabled === false ? '无水印' : (row.watermarkConfig?.text || (autoAppendLabels(row.watermarkConfig) ? '项目信息水印' : '—')) }}</div>
+          <div v-if="row.watermarkConfig?.enabled !== false" class="cm-muted cm-small">
+            透明度 {{ row.watermarkConfig?.alpha }} · {{ row.watermarkConfig?.angle }}° · {{ row.watermarkConfig?.fontSize }}px · {{ Math.round((row.watermarkConfig?.scale || 1) * 100) }}%<span v-if="autoAppendLabels(row.watermarkConfig)"> · 内容：{{ autoAppendLabels(row.watermarkConfig) }}</span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="告警" min-width="160">

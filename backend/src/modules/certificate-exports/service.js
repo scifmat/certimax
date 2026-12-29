@@ -176,7 +176,7 @@ function validateSelection(user, rawItems) {
       FROM credential_files f JOIN credentials c ON c.id = f.credential_id
       LEFT JOIN users u ON u.id = c.owner_user_id
       WHERE f.id = ? AND f.credential_id = ? AND f.deleted_at IS NULL AND c.lifecycle = 'ACTIVE'
-        AND c.category IN ('QUALIFICATION','PERSONAL')${clause ? ` AND ${clause.replace(/\b(owner_user_id|custodian_user_id|account_owner_user_id|owner_dept_id)\b/g, 'c.$1')}` : ''}`)
+        AND c.category IN ('QUALIFICATION','PERSONAL')${clause ? ` AND ${clause}` : ''}`)
       .get(fileId, credentialId, ...params)
     if (!row) throw Err.notFound('选中的凭证或附件不存在、已删除或不在数据范围内')
     const group = row.category === 'PERSONAL' ? personGroupOf(row) : { personGroupName: '', personUniqueId: '' }
@@ -246,14 +246,14 @@ function getAttachmentForPreview(user, fileId) {
   const row = db.prepare(`SELECT f.*, c.category, c.expiry_date, c.is_long_term, c.lifecycle
     FROM credential_files f JOIN credentials c ON c.id = f.credential_id
     WHERE f.id = ? AND f.deleted_at IS NULL AND c.lifecycle = 'ACTIVE'
-      AND c.category IN ('QUALIFICATION','PERSONAL')${clause ? ` AND ${clause.replace(/\b(owner_user_id|custodian_user_id|account_owner_user_id|owner_dept_id)\b/g, 'c.$1')}` : ''}`)
+      AND c.category IN ('QUALIFICATION','PERSONAL')${clause ? ` AND ${clause}` : ''}`)
     .get(fileId, ...params)
   if (!row) throw Err.notFound('附件不存在、已删除或不在数据范围内')
   return row
 }
 
 function expiredTagOf(credRow, config) {
-  if (!config.appendExpired) return ''
+  if (config.enabled === false || !config.appendExpired) return ''
   const days = credRow.expiry_date ? Math.floor((Date.parse(credRow.expiry_date) - Date.now()) / 86400000) : null
   if (credRow.is_long_term || days === null || days >= 0) return ''
   return '【已过期】'
@@ -374,7 +374,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     let totalBytes = 0, totalPdfPages = 0
     const expanded = []
     for (const it of items) {
-      const scopeClause = clause ? ` AND ${clause.replace(/\b(owner_user_id|custodian_user_id|account_owner_user_id|owner_dept_id)\b/g, 'c.$1')}` : ''
+      const scopeClause = clause ? ` AND ${clause}` : ''
       const ok = db.prepare(`SELECT 1 FROM credentials c JOIN credential_files f ON f.credential_id=c.id
         WHERE c.id=? AND f.id=? AND f.deleted_at IS NULL AND c.lifecycle='ACTIVE'
           AND c.category IN ('QUALIFICATION','PERSONAL')${scopeClause}`).get(it.credential_id, it.file_id, ...params)
@@ -496,8 +496,8 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     const readme = [
       `项目名称：${name}`, `项目用途：${purpose}`,
       `生成时间：${nowISO().slice(0, 19).replace('T', ' ')}`, `操作人：${user.name || user.login_account}`,
-      `水印文案：${resolvedWatermarkText}`,
-      `水印参数：透明度 ${configWatermark.alpha} / 角度 ${configWatermark.angle}° / 密度 ${configWatermark.spacing}px`,
+      `水印文案：${resolvedWatermarkText || '无水印'}`,
+      `水印参数：透明度 ${configWatermark.alpha} / 角度 ${configWatermark.angle}° / 密度 ${configWatermark.spacing}px / 字号 ${configWatermark.fontSize}px / 整体缩放 ${configWatermark.scale} / 颜色 ${configWatermark.color}`,
       '',
       '【防篡改说明】图片为带水印 PNG，PDF 为每页水印后位图合成的多页纯图 PDF，无矢量文本层，可提高水印移除与替换成本；但纯图水印不替代加密签名或数字证书，不作为具备法律抗抵赖能力的证明。',
       '',

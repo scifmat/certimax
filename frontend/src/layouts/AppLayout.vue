@@ -88,7 +88,7 @@
       </header>
 
       <main class="cm-content">
-        <router-view />
+        <router-view :key="$route.path" />
       </main>
     </div>
 

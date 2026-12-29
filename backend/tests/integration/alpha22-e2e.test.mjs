@@ -116,19 +116,21 @@ try {
   await page.goto(FRONT + '/#/import-export/certificate-exports/new', { waitUntil: 'networkidle' })
   await page.waitForTimeout(700)
 
-  // ---------- 问题三：自由文本水印 ----------
+  // ---------- 水印内容与项目信息同源（alpha.23 起移除自由文本输入） ----------
   const wmCard = page.locator('.cm-export-left .cm-card').nth(1)
   const wmText = await txt('.cm-export-left')
-  ck('水印配置为自由文本字段且默认值人性化（无花括号模板）',
-    (await wmCard.locator('.el-form-item__label').first().textContent()).includes('水印文字')
-    && !wmText.includes('文字模板') && !wmText.includes('{项目名}')
-    && (await wmCard.locator('input').first().inputValue()) === '仅供对外提供使用',
-    (await wmCard.locator('input').first().inputValue()))
-  const autoChecks = wmCard.locator('.cm-wm-auto .el-checkbox')
+  const autoChecks = wmCard.locator('.cm-wm-checks .el-checkbox')
   const autoLabels = await autoChecks.allTextContents()
-  ck('自动附加信息为 4 个独立复选框且默认不勾选',
-    autoLabels.join('/') === '项目名/用途/日期/操作人'
-    && (await autoChecks.locator('.el-checkbox__input.is-checked').count()) === 0, autoLabels.join('/'))
+  ck('水印配置无自由文本框与两段说明，默认勾选项目名称与项目用途',
+    !wmText.includes('水印文字') && !wmText.includes('自由填写任意文字')
+    && !wmText.includes('勾选后由后端') && !wmText.includes('{项目名}')
+    && autoLabels.join('/') === '项目名称/项目用途/日期/操作人'
+    && (await autoChecks.locator('.el-checkbox__input.is-checked').count()) === 2,
+    autoLabels.join('/'))
+  ck('水印配置含字号、整体缩放、颜色与启用水印开关',
+    (await wmCard.locator('.el-slider').count()) === 5
+    && (await wmCard.locator('.el-color-picker').count()) === 1
+    && (await wmCard.locator('.el-switch').count()) === 2)
 
   // ---------- 问题二：完整部门树筛选 ----------
   const deptSelect = page.locator('.cm-export-filters .cm-dept-tree-select')
@@ -215,41 +217,39 @@ try {
     pager1.includes('第 1 / 2 页') && pager2.includes('第 2 / 2 页') && !!pdfSrc1 && !!pdfSrc2 && pdfSrc1 !== pdfSrc2,
     `${pager1} → ${pager2}`)
 
-  // ---------- 自由文本输入与参数调整实时刷新 ----------
+  // ---------- 项目信息变更与参数调整实时刷新 ----------
   const beforeCount = previewResponses.length
-  const wmInput = wmCard.locator('input').first()
-  await wmInput.fill('仅用于测试投标使用')
+  const infoCard = page.locator('.cm-export-left .cm-card').nth(0)
+  await infoCard.locator('input').nth(0).fill('A22E2E投标项目')
+  await infoCard.locator('input').nth(1).fill('XX项目投标')
   await page.waitForTimeout(600)
-  const afterTextCount = previewResponses.length
-  ck('输入自由水印文字触发预览刷新且无 500',
-    afterTextCount > beforeCount && previewResponses.every((r) => r.status === 200),
-    `requests=${afterTextCount - beforeCount}`)
+  ck('填写项目名称/用途触发水印预览刷新且无 500',
+    previewResponses.length > beforeCount && previewResponses.every((r) => r.status === 200),
+    `requests=${previewResponses.length - beforeCount}`)
   const srcBeforeSliders = await img1.getAttribute('src').catch(() => '')
-  for (const slider of [0, 1, 2]) {
+  for (const slider of [0, 1, 2, 3, 4]) {
     await wmCard.locator('.el-slider__button-wrapper').nth(slider).focus()
     await page.keyboard.press('ArrowRight')
-    await page.waitForTimeout(450)
+    await page.waitForTimeout(400)
   }
   const srcAfterSliders = await img1.getAttribute('src').catch(() => '')
-  ck('调整透明度/角度/密度后预览实时刷新',
+  ck('调整字号/缩放/透明度/角度/密度后预览实时刷新',
     srcAfterSliders !== srcBeforeSliders && previewResponses.every((r) => r.status === 200),
     `before=${srcBeforeSliders.slice(0, 24)} after=${srcAfterSliders.slice(0, 24)}`)
 
-  await wmInput.fill('仅用于{测试}|投标&特殊<>字符')
+  await infoCard.locator('input').nth(0).fill('仅用于{测试}|投标&特殊<>字符')
   await page.waitForTimeout(600)
-  ck('含花括号/竖线/特殊字符不触发预览错误',
+  ck('项目名称含花括号/竖线/特殊字符不触发预览错误',
     previewResponses.every((r) => r.status === 200) && !String(await txt('.el-message')).includes('服务内部错误')
     && !!(await img1.getAttribute('src').catch(() => '')),
     `last=${previewResponses[previewResponses.length - 1]?.status}`)
-  await wmInput.fill('仅用于测试投标使用')
+  await infoCard.locator('input').nth(0).fill('A22E2E投标项目')
 
-  // 自动附加项目名/日期
-  await page.locator('.cm-export-left .cm-card').nth(0).locator('input').nth(0).fill('A22E2E投标项目')
-  await page.locator('.cm-export-left .cm-card').nth(0).locator('input').nth(1).fill('XX项目投标')
-  await autoChecks.nth(0).click()
+  // 取消用途、勾选日期
+  await autoChecks.nth(1).click()
   await autoChecks.nth(2).click()
   await page.waitForTimeout(600)
-  ck('勾选自动附加项目名/日期后预览仍正常',
+  ck('调整水印内容勾选（项目名+日期）后预览仍正常',
     (await autoChecks.locator('.el-checkbox__input.is-checked').count()) === 2
     && previewResponses.every((r) => r.status === 200))
 
@@ -271,15 +271,17 @@ try {
   await page.waitForTimeout(700)
   const pid = Number(page.url().match(/certificate-exports\/(\d+)\/edit/)?.[1] || 0)
   const draft = (await api(`/api/certificate-exports/${pid}`)).data.data
-  ck('草稿保存自由文本与自动附加字段',
-    pid > 0 && draft.watermarkConfig.text === '仅用于测试投标使用'
-    && draft.watermarkConfig.appendProjectName === true && draft.watermarkConfig.appendDate === true,
+  ck('草稿保存水印内容勾选与字号/缩放/颜色字段',
+    pid > 0 && draft.watermarkConfig.text === ''
+    && draft.watermarkConfig.appendProjectName === true && draft.watermarkConfig.appendPurpose === false
+    && draft.watermarkConfig.appendDate === true
+    && draft.watermarkConfig.fontSize > 18 && draft.watermarkConfig.scale > 1
+    && /^#[0-9A-F]{6}$/.test(draft.watermarkConfig.color),
     JSON.stringify(draft.watermarkConfig))
   await page.reload({ waitUntil: 'networkidle' })
   await page.waitForTimeout(700)
-  ck('刷新后自由文本/自动附加/项目信息恢复',
-    (await wmCard.locator('input').first().inputValue()) === '仅用于测试投标使用'
-    && (await autoChecks.locator('.el-checkbox__input.is-checked').count()) === 2
+  ck('刷新后水印内容与项目信息恢复',
+    (await autoChecks.locator('.el-checkbox__input.is-checked').count()) === 2
     && (await page.locator('.cm-export-left input').nth(0).inputValue()) === 'A22E2E投标项目')
 
   // ---------- 生成并打包 ----------

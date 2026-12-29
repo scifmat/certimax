@@ -91,27 +91,50 @@ function pdfLocalOptions() {
 }
 pdfjsLib.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(PDFJS_ROOT, 'legacy/build/pdf.worker.mjs')).href
 
-/** 统一平铺斜向水印渲染（预览与成品完全同源） */
+function finiteNum(v, min, max, def) {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def
+}
+
+/** 按实测文字包围盒计算平铺步长，保证长水印同行首尾不重叠（spacing 仅作为最小密度下限） */
+export function computeWatermarkTileStep(ctx, label, config) {
+  const scale = finiteNum(config.scale, 0.5, 2, 1)
+  const spacing = finiteNum(config.spacing, 200, 320, 240)
+  const fontSize = finiteNum(config.fontSize, 12, 36, 18) * scale
+  const textW = ctx.measureText(label).width
+  const gap = Math.max(18, 24 * scale)
+  return {
+    textW,
+    stepX: Math.max(textW + gap, Math.round(spacing * scale * 1.8)),
+    stepY: Math.max(fontSize * 1.25 + gap, Math.round(spacing * scale))
+  }
+}
+
+/** 统一平铺斜向水印渲染（预览与成品完全同源）；关闭水印或无文字时直接跳过 */
 export function renderWatermark(canvas, config, expiredText = '') {
+  if (config?.enabled === false) return
   const font = ensureChineseFont()
   const ctx = canvas.getContext('2d')
-  const finite = (v, min, max, def) => {
-    const n = Number(v)
-    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def
-  }
-  const alpha = finite(config.alpha, 0.10, 0.50, 0.25)
-  const angle = finite(config.angle, -90, 90, -30)
-  const spacing = finite(config.spacing, 200, 320, 240)
-  const fontSize = finite(config.fontSize, 12, 36, 18)
+  const alpha = finiteNum(config.alpha, 0.10, 0.50, 0.25)
+  const angle = finiteNum(config.angle, -90, 90, -30)
+  const scale = finiteNum(config.scale, 0.5, 2, 1)
+  const fontSize = finiteNum(config.fontSize, 12, 36, 18) * scale
   // 仅移除控制字符；花括号、竖线、表情等用户原文一律按字面绘制，不解析模板
-  const safeText = String(config.text || '仅供对外提供使用').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 600)
+  const safeText = String(config.text || '').replace(/[\x00-\x1f\x7f]/g, '').slice(0, 600)
   const label = [safeText, expiredText].filter(Boolean).join(' ')
+  if (!label) return
 
-  // 根据画布亮度自适应字色，白底用深灰、深底用白色
-  const sample = ctx.getImageData(0, 0, Math.min(canvas.width, 32), Math.min(canvas.height, 32)).data
-  let sum = 0, n = 0
-  for (let i = 0; i < sample.length; i += 16) { sum += (sample[i] + sample[i + 1] + sample[i + 2]) / 3; n++ }
-  const color = (sum / Math.max(1, n)) > 128 ? '#475569' : '#ffffff'
+  ctx.font = `${fontSize}px "${font.family}", sans-serif`
+  const { stepX, stepY, textW } = computeWatermarkTileStep(ctx, label, config)
+
+  // 显式颜色优先；未指定时按画布亮度自适应字色（白底深灰、深底白色）
+  let color = /^#[0-9a-fA-F]{6}$/.test(String(config.color || '')) ? String(config.color) : ''
+  if (!color) {
+    const sample = ctx.getImageData(0, 0, Math.min(canvas.width, 32), Math.min(canvas.height, 32)).data
+    let sum = 0, n = 0
+    for (let i = 0; i < sample.length; i += 16) { sum += (sample[i] + sample[i + 1] + sample[i + 2]) / 3; n++ }
+    color = (sum / Math.max(1, n)) > 128 ? '#475569' : '#ffffff'
+  }
 
   ctx.save()
   ctx.globalAlpha = alpha
@@ -119,11 +142,10 @@ export function renderWatermark(canvas, config, expiredText = '') {
   ctx.font = `${fontSize}px "${font.family}", sans-serif`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const diag = Math.ceil(Math.hypot(canvas.width, canvas.height))
+  const diag = Math.ceil(Math.hypot(canvas.width, canvas.height) + Math.max(textW, fontSize))
   ctx.translate(canvas.width / 2, canvas.height / 2)
   ctx.rotate((angle * Math.PI) / 180)
-  const stepX = Math.max(220, Math.round(spacing * 1.8))
-  for (let y = -diag; y <= diag; y += spacing) {
+  for (let y = -diag; y <= diag; y += stepY) {
     for (let x = -diag; x <= diag; x += stepX) {
       ctx.fillText(label, x, y)
     }
