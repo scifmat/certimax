@@ -4,6 +4,7 @@ import { getDb, nowISO, audit } from '../../db/index.js'
 import { configValue, configNumber } from '../../db/index.js'
 import { runAlertComputation, cleanupNotifications } from './service.js'
 import { cleanupStaging } from '../import-export/service.js'
+import { cleanupExpiredExports } from '../certificate-exports/service.js'
 import { onConfigChange } from '../config/service.js'
 
 const JOBS = {}
@@ -58,6 +59,7 @@ export function executeCleanupJob() {
     const result = cleanupNotifications()
     // 导入暂存 30 分钟过期清理（技术 3.11）：不长期残留业务数据
     result.stagingCleaned = cleanupStaging()
+    result.exportCleaned = cleanupExpiredExports()
     finishLock(runId, 'SUCCESS', result)
     return { runId, ...result }
   } catch (e) {

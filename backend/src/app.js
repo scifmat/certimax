@@ -29,6 +29,8 @@ import configRoutes from './modules/config/routes.js'
 import { healthStatus, publicHealthStatus } from './modules/health/service.js'
 import brandRoutes from './modules/branding/routes.js'
 import backupRoutes from './modules/backup/routes.js'
+import certExportRoutes from './modules/certificate-exports/routes.js'
+import { checkChineseFontWarning } from './modules/certificate-exports/watermark.js'
 import { logout } from './modules/auth/service.js'
 
 export function createApp() {
@@ -92,6 +94,9 @@ export function createApp() {
   app.use('/api/dashboard', dashboardRoutes)
   app.use('/api/renewals', renewalsRoutes)
   app.use('/api/import-export', importExportRoutes)
+  app.use('/api/certificate-exports', certExportRoutes)
+  // 启动只记录中文字体警告，不阻断其他模块；预览/生成时严格检测
+  checkChineseFontWarning()
 
   // 静态前端（若由 Express 托管）
   const distDir = path.resolve(config.backendRoot, '..', 'frontend', 'dist')

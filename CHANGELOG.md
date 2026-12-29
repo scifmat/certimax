@@ -9,6 +9,26 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.21] - 2026-12-29
+
+### Added
+
+- **证照导出功能（v2 方案落地）**：面向投标/对外提供证照，导入导出页新增一级页签「证照导出」（原「台账导入导出」内容原样保留），支持新建导出项目、勾选资质证照与员工个人证书附件、水印配置与后端同源预览、草稿保存/恢复、同步生成并打包下载、输出包缺失「需重新生成」。
+- 依赖新增 `@napi-rs/canvas`、`pdfjs-dist`、`pdf-lib`（不降级矢量水印）；图片输出带平铺斜向中文水印 PNG，源 PDF 逐页栅格化叠水印后合成多页纯图 PDF（无矢量文本层，不能单独删除水印层；纯图提高篡改成本但不替代加密签名）。
+- 压缩包按一级分类与人员中间层组织：`01_资质证照/<凭证ID>_<清洗后凭证名>/`、`02_员工个人证书/<人员分组名>_<人员唯一标识>/<凭证ID>_<清洗后凭证名>/`；附 UTF-8 BOM `00_导出清单.csv` 与 `README.txt`；输出包保留 30 天且**不纳入每日备份**（派生产物可重新生成）。
+- 迁移 `012_certificate_exports.sql`（只增不改、幂等、迁移前自动备份）：新增 `certificate_export_projects`、`certificate_export_items` 与索引；交付库升至 012 后 10 张业务表 0 行、两哈希不变。
+- 审计动作新增 `CERT_EXPORT_CREATE` / `DRAFT_SAVE` / `PREVIEW` / `GENERATE` / `REGENERATE` / `DOWNLOAD` / `DELETE`（前后端中文映射）；新增预览 60 次/分钟/IP、生成 5 次/分钟/IP 限流（测试可用环境变量放宽）与单进程串行锁。
+- 前端独立新建/编辑页采用左右分栏工作台与粘性同源预览，支持过期二次确认与【已过期】标注、无附件禁止勾选、未保存离开提醒、1366 上下布局 / 1920 左右分栏；路由支持 `?tab=certificate` 保持页签，仅 `credential:export` + `file:download` 可见。
+- Ubuntu CI 与部署指南要求安装 `fonts-noto-cjk`，启动仅警告，预览/生成前严格检测中文字体并明确报错阻断。
+
+### Fixed
+
+- 动态路由改为增量幂等注册，避免导航中重注册导致匹配到 catch-all；新增独立新建/编辑路由。
+
+### Tests
+
+- 新增 `alpha21-certificate-exports.test.mjs`（32 项后端集成）与 `alpha21-e2e.test.mjs`（19 项浏览器 E2E），注册进 `test:all`、`test:ci`、`test:e2e:all`；覆盖迁移幂等、权限与范围、候选标记、同源预览、纯图多页 PDF、人员中间层、同名不同标识不合并、过期确认与标注、串行锁、输出缺失重新生成、清理任务、备份不含 exports、字体缺失报错与 1366/1920 布局。
+
 ## [1.0.0-alpha.20] - 2026-12-28
 
 ### Fixed

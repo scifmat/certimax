@@ -46,6 +46,7 @@ export const config = {
   dataDir,
   dbPath: path.join(dataDir, 'certimax.db'),
   uploadsDir: path.join(dataDir, 'uploads'),
+  exportsDir: path.join(dataDir, 'exports'),
   brandingDir: path.join(dataDir, 'branding'),
   backupsDir,
   keysDir: path.join(dataDir, 'keys'),
@@ -68,7 +69,7 @@ export const config = {
 }
 
 export function ensureRuntimeDirs() {
-  for (const dir of [config.dataDir, config.uploadsDir, config.brandingDir, config.backupsDir, config.keysDir, config.bootstrapDir, config.tempDir, config.logDir]) {
+  for (const dir of [config.dataDir, config.uploadsDir, config.exportsDir, config.brandingDir, config.backupsDir, config.keysDir, config.bootstrapDir, config.tempDir, config.logDir]) {
     fs.mkdirSync(dir, { recursive: true })
   }
 }

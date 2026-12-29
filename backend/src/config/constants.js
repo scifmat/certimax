@@ -102,7 +102,11 @@ export const AUDIT_ACTIONS = {
   TASK_CREATE: '创建续期任务', TASK_BATCH_CREATE: '批量创建续期任务',
   TASK_START: '接单', TASK_DECLARE: '申报续期结果', TASK_SUBMIT: '提交待验证',
   TASK_COMPLETE: '验证完成', TASK_REJECT: '退回', TASK_CANCEL: '取消', TASK_REASSIGN: '改派',
-  TASK_FILE_UPLOAD: '上传证据', TASK_FILE_DELETE: '删除证据'
+  TASK_FILE_UPLOAD: '上传证据', TASK_FILE_DELETE: '删除证据',
+  CERT_EXPORT_CREATE: '新建证照导出项目', CERT_EXPORT_DRAFT_SAVE: '保存证照导出草稿',
+  CERT_EXPORT_PREVIEW: '预览证照水印', CERT_EXPORT_GENERATE: '生成证照导出包',
+  CERT_EXPORT_REGENERATE: '重新生成证照导出包', CERT_EXPORT_DOWNLOAD: '下载证照导出包',
+  CERT_EXPORT_DELETE: '删除证照导出项目'
 }
 
 export const AUDIT_TARGETS = {

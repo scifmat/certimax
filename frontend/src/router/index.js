@@ -12,6 +12,8 @@ const ALL_ROUTES = [
   { path: 'renewals', name: 'renewals', component: () => import('@/views/renewals/RenewalList.vue'), meta: { title: '续期任务', permission: 'renewal:view', menu: true, icon: 'RefreshRight' } },
   { path: 'notifications', name: 'notifications', component: () => import('@/views/notifications/NotificationCenter.vue'), meta: { title: '通知中心', permission: 'notification:view', menu: true, icon: 'Bell' } },
   { path: 'import-export', name: 'import-export', component: () => import('@/views/import-export/ImportExport.vue'), meta: { title: '导入导出', anyPermission: ['credential:import', 'credential:export'], menu: true, icon: 'Switch' } },
+  { path: 'import-export/certificate-exports/new', name: 'certificate-export-new', component: () => import('@/views/import-export/CertificateExportEditor.vue'), meta: { title: '新建证照导出', allPermissions: ['credential:export', 'file:download'] } },
+  { path: 'import-export/certificate-exports/:id/edit', name: 'certificate-export-editor', component: () => import('@/views/import-export/CertificateExportEditor.vue'), meta: { title: '编辑证照导出草稿', allPermissions: ['credential:export', 'file:download'] } },
   { path: 'system/users', name: 'system-users', component: () => import('@/views/system/UserManage.vue'), meta: { title: '系统用户管理', permission: 'user:manage', system: true } },
   { path: 'system/departments', name: 'system-departments', component: () => import('@/views/system/DepartmentManage.vue'), meta: { title: '部门信息配置', permission: 'dept:manage', system: true } },
   { path: 'system/roles', name: 'system-roles', component: () => import('@/views/system/RoleManage.vue'), meta: { title: '角色权限配置', permission: 'role:manage', system: true } },
@@ -48,19 +50,22 @@ export function resetAuthorizedRoutes() {
   routesRegistered = false
 }
 
-// 按当前会话权限动态注册业务路由（幂等：先清理旧路由，再按新账号权限注册）
+// 按当前会话权限动态注册业务路由（增量幂等：只在需要增删时改路由表，避免导航中重注册导致匹配到 catch-all）
 export function registerAuthorizedRoutes() {
-  for (const r of ALL_ROUTES) {
-    if (router.hasRoute(r.name)) router.removeRoute(r.name)
-  }
   const session = useSessionStore()
   const allowed = ALL_ROUTES.filter((r) => {
     const m = r.meta
     if (m.system && !session.isSysAdmin) return false
     if (m.anyPermission) return m.anyPermission.some((p) => session.hasPermission(p))
+    if (m.allPermissions) return m.allPermissions.every((p) => session.hasPermission(p))
     return session.hasPermission(m.permission)
   })
-  allowed.forEach((r) => router.addRoute('layout', r))
+  const allowedNames = new Set(allowed.map((r) => r.name))
+  for (const r of ALL_ROUTES) {
+    const has = router.hasRoute(r.name)
+    if (has && !allowedNames.has(r.name)) router.removeRoute(r.name)
+    else if (!has && allowedNames.has(r.name)) router.addRoute('layout', r)
+  }
   routesRegistered = true
 }
 
@@ -71,6 +76,7 @@ function denied(session, meta) {
   if (meta.system && !session.isSysAdmin) return true
   if (meta.permission && !session.hasPermission(meta.permission)) return true
   if (meta.anyPermission && !meta.anyPermission.some((p) => session.hasPermission(p))) return true
+  if (meta.allPermissions && !meta.allPermissions.every((p) => session.hasPermission(p))) return true
   return false
 }
 
@@ -102,8 +108,15 @@ router.beforeEach(async (to) => {
     return '/dashboard'
   }
 
+  // 证照导出页签直达 URL：普通员工无 credential:export + file:download 时进 forbidden
+  if (to.path === '/import-export' && to.query.tab === 'certificate'
+    && (!session.hasPermission('credential:export') || !session.hasPermission('file:download'))) {
+    showMessageOnce('error', '无权限：当前角色缺少该操作权限')
+    return { name: 'forbidden' }
+  }
+
   // 先按静态权限表判定：无权限直接跳 Forbidden，不渲染页面、不发接口
-  const meta = (to.meta.permission || to.meta.anyPermission) ? to.meta : STATIC_ROUTE_META.get(to.path)
+  const meta = (to.meta.permission || to.meta.anyPermission || to.meta.allPermissions) ? to.meta : STATIC_ROUTE_META.get(to.path)
   if (meta && denied(session, meta)) {
     showMessageOnce('error', '无权限：当前角色缺少该操作权限')
     return { name: 'forbidden' }

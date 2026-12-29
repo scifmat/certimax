@@ -1,6 +1,8 @@
 <template>
   <div class="cm-ie-page">
     <PageHeader title="导入导出" :subtitle="pageSubtitle" />
+    <el-tabs v-model="activeTab" class="cm-ie-tabs" @tab-change="onTabChange">
+      <el-tab-pane label="台账导入导出" name="ledger">
     <el-alert v-if="!canImport && !canExport" type="warning" :closable="false" show-icon title="当前角色没有导入或导出权限。" />
 
     <template v-if="canImport">
@@ -123,12 +125,17 @@
         </el-table>
       </div>
     </template>
+      </el-tab-pane>
+      <el-tab-pane v-if="canCertExport" label="证照导出" name="certificate">
+        <CertificateExports />
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useSessionStore } from '@/stores/session'
 import { importExportApi, isMasked } from '@/api/import-export'
@@ -138,13 +145,25 @@ import { todayLocal, formatDateTime } from '@/utils/date'
 import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import StatCard from '@/components/StatCard.vue'
+import CertificateExports from './CertificateExports.vue'
 
 const session = useSessionStore()
+const route = useRoute()
 const router = useRouter()
 const PREVIEW_MAX = 50
 const TTL_MINUTES = 30
 const canImport = computed(() => session.hasPermission('credential:import'))
 const canExport = computed(() => session.hasPermission('credential:export'))
+const canCertExport = computed(() => session.hasPermission('credential:export') && session.hasPermission('file:download'))
+const activeTab = ref(route.query.tab === 'certificate' ? 'certificate' : 'ledger')
+watch([() => route.query.tab, canCertExport], ([tab, allowed]) => {
+  const next = tab === 'certificate' && allowed ? 'certificate' : 'ledger'
+  if (activeTab.value !== next) activeTab.value = next
+}, { immediate: true })
+function onTabChange(name) {
+  if (name !== 'certificate' && name !== 'ledger') return
+  if ((route.query.tab || 'ledger') !== name) router.replace({ path: '/import-export', query: { tab: name } })
+}
 const pageSubtitle = computed(() => canImport.value && canExport.value ? '模板导入与凭证导出' : canImport.value ? '模板导入' : '凭证导出')
 function goCredentials() { router.push('/credentials') }
 function downloadTemplate() {

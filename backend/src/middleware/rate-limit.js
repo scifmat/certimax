@@ -57,4 +57,23 @@ export const exportLimiter = rateLimit({
   keyGenerator: (req) => `export:${req.user ? req.user.id : (req.ip || 'unknown')}`
 })
 
+// 证照导出：预览 60 次/分钟/IP、生成 5 次/分钟/IP；生产默认不变，测试可用环境变量放宽
+export const certExportPreviewLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: Number(process.env.CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT || 60),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: '水印预览请求过于频繁，请稍后再试',
+  handler
+})
+
+export const certExportGenerateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: Number(process.env.CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT || 5),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: '证照导出生成过于频繁，请稍后再试',
+  handler
+})
+
 export { AppError }

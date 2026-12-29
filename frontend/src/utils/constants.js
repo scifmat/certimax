@@ -281,7 +281,11 @@ export const AUDIT_ACTIONS = {
   BACKUP_VERIFY: '校验备份',
   BACKUP_DOWNLOAD: '下载备份',
   BACKUP_RESTORE: '备份恢复',
-  BACKUP_CLEANUP: '清理旧备份'
+  BACKUP_CLEANUP: '清理旧备份',
+  CERT_EXPORT_CREATE: '新建证照导出项目', CERT_EXPORT_DRAFT_SAVE: '保存证照导出草稿',
+  CERT_EXPORT_PREVIEW: '预览证照水印', CERT_EXPORT_GENERATE: '生成证照导出包',
+  CERT_EXPORT_REGENERATE: '重新生成证照导出包', CERT_EXPORT_DOWNLOAD: '下载证照导出包',
+  CERT_EXPORT_DELETE: '删除证照导出项目'
 }
 
 export const AUDIT_TARGETS = {

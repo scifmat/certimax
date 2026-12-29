@@ -221,7 +221,9 @@ const systemMenus = computed(() =>
   ].filter((m) => session.isSysAdmin && allow(m.perm))
 )
 
-const activeMenu = computed(() => (route.path.startsWith('/credentials') ? '/credentials' : route.path))
+const activeMenu = computed(() =>
+  route.path.startsWith('/credentials') ? '/credentials'
+    : route.path.startsWith('/import-export') ? '/import-export' : route.path)
 const systemOpen = computed(() => route.path.startsWith('/system'))
 
 function onSelect(index) {
