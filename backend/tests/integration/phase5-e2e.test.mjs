@@ -192,7 +192,7 @@ try {
   const confirmBtn = page.getByRole('button', { name: '确认导入' })
   if (await confirmBtn.count()) {
     await confirmBtn.click(); await page.waitForTimeout(1200)
-    ck('确认导入成功', (await txt('.cm-content')).includes('已成功导入'))
+    ck('确认导入成功', (await txt('.cm-content')).includes('已成功新增'))
   } else ck('确认导入按钮存在', false)
 
   // ---------- 批量创建续期任务（UI） ----------

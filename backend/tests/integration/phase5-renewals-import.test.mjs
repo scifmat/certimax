@@ -254,7 +254,9 @@ async function run() {
   ck('过期批次拒绝导入', expiredConfirm.status === 422, `status=${expiredConfirm.status}`)
 
   // 原子性：在暂存中注入一条非法行（不存在的归属人），确认导入应整批回滚
-  const atomic = await upload([baseRow])
+  // 使用新的业务键，避免被 alpha.24 去重规则识别为已有凭证
+  const atomicRow = { ...baseRow, [label('凭证名称')]: '原子性新行', [label('证照/证书编号')]: 'ATOMIC-001' }
+  const atomic = await upload([atomicRow])
   const atomicId = atomic.json.data.batchId
   const goodPayload = db.prepare('SELECT payload_json FROM import_staging_rows WHERE batch_id = ? LIMIT 1').get(atomicId).payload_json
   const badPayload = JSON.stringify({ ...JSON.parse(goodPayload), name: '原子性坏行', owner_user_id: 999999 })

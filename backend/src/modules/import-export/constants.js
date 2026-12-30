@@ -54,7 +54,9 @@ export const TEMPLATE_COLUMNS = [
   { key: 'jurisdiction', label: '国家/地区', example: '' },
   { key: 'licensorName', label: '许可方', example: '' },
   { key: 'licenseScope', label: '授权内容', example: '' },
-  { key: 'licenseRegion', label: '授权地域', example: '' }
+  { key: 'licenseRegion', label: '授权地域', example: '' },
+  // alpha.24：导出文件含「编号」列，用于识别已有凭证；原样回导时自动跳过重复，不追加新记录
+  { key: 'id', label: '编号', example: '' }
 ]
 
 export const LABEL_TO_KEY = Object.fromEntries(TEMPLATE_COLUMNS.map((c) => [c.label, c.key]))

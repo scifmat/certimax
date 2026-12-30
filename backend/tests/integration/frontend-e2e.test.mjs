@@ -35,6 +35,15 @@ try {
 
   // 1. 登录页无演示账号表格、无注册入口
   ck('登录页标题', (await page.title()) === '登录 · CertiMax 企业凭证管理平台')
+  // 品牌接口慢于路由初始化时不覆盖页面标题（CI 竞态回归）
+  await page.route('**/api/branding', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.continue()
+  })
+  await page.reload({ waitUntil: 'networkidle' })
+  const delayedTitle = await page.title()
+  ck('品牌接口延迟时登录页标题不被覆盖', delayedTitle === '登录 · CertiMax 企业凭证管理平台', delayedTitle)
+  await page.unroute('**/api/branding')
   const body = await txt('.cm-login-card')
   const btnTexts = await page.locator('.cm-login-card button').allTextContents()
   ck('无注册/找回入口按钮', !btnTexts.some((t) => /注册|找回/.test(t)), btnTexts.join('|'))

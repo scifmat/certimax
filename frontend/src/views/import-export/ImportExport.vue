@@ -20,7 +20,7 @@
         </div>
         <div class="cm-ie-block">
           <div class="cm-ie-block-title">② 上传文件并校验</div>
-          <div class="cm-muted cm-small">上传后系统解析校验并返回校验报告，确认后才写入台账；错误行不会导入，可下载明细修正后重新上传。</div>
+          <div class="cm-muted cm-small">上传后系统解析校验并返回校验报告，确认后才写入台账；默认仅新增，库内已存在或文件内重复的行自动跳过，错误行不会导入，可下载明细修正后重新上传。</div>
           <div class="cm-ie-actions">
             <input ref="fileInputRef" type="file" accept=".xlsx,.xls" style="display:none" @change="onFileChange" />
             <el-button size="small" type="primary" :loading="parsing" @click="fileInputRef && fileInputRef.click()">选择文件并校验</el-button>
@@ -32,20 +32,27 @@
           <div class="cm-muted cm-small">文件：{{ report.fileName }} · 批次：{{ report.batchId.slice(0, 8) }}</div>
           <div class="cm-ie-stats">
             <StatCard label="总行数" :value="report.total" tone="primary" />
-            <StatCard label="可导入行数" :value="report.okCount" tone="success" />
-            <StatCard label="错误行数" :value="report.errorCount" :tone="report.errorCount ? 'danger' : 'default'" />
+            <StatCard label="可新增行数" :value="report.okCount" tone="success" />
+            <StatCard label="跳过重复" :value="report.skipCount || 0" :tone="report.skipCount ? 'warning' : 'default'" />
+            <StatCard label="错误行数" :value="report.invalidCount ?? report.errorCount" :tone="report.invalidCount ? 'danger' : 'default'" />
           </div>
-          <div class="cm-ie-sub">错误明细（{{ report.errorCount }} 行）</div>
+          <div class="cm-ie-sub">未导入明细（{{ report.errorCount }} 行：跳过重复 {{ report.skipCount || 0 }} · 错误 {{ report.invalidCount ?? 0 }}）</div>
           <div class="cm-toolbar">
-            <span class="cm-muted cm-small">错误行不会导入，可下载明细修正后重新上传。</span>
+            <span class="cm-muted cm-small">重复行与错误行均不会导入，可下载明细查看原因；重复行不覆盖已有数据。</span>
             <div class="cm-toolbar-right">
               <el-button size="small" :disabled="!report.errorCount" @click="downloadErrors">下载错误明细</el-button>
             </div>
           </div>
-          <el-table :data="report.errorRows" size="small" border max-height="260" empty-text="没有错误行">
+          <el-table :data="report.errorRows" size="small" border max-height="260" empty-text="没有未导入行">
             <el-table-column prop="rowNo" label="行号" width="80" align="center" />
             <el-table-column prop="name" label="凭证名称" min-width="180" show-overflow-tooltip />
-            <el-table-column label="错误原因" min-width="320"><template #default="{ row }">{{ row.reasons.join('；') }}</template></el-table-column>
+            <el-table-column label="类型" width="100" align="center">
+              <template #default="{ row }">
+                <el-tag v-if="row.type === 'duplicate'" size="small" type="warning">跳过重复</el-tag>
+                <el-tag v-else size="small" type="danger">错误</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="原因" min-width="320"><template #default="{ row }">{{ row.reasons.join('；') }}</template></el-table-column>
           </el-table>
           <div class="cm-ie-sub">可导入行预览（前 5 条）</div>
           <el-table :data="report.preview" size="small" border empty-text="没有可导入的行">
@@ -56,11 +63,11 @@
           </el-table>
           <div class="cm-ie-confirm">
             <el-button type="primary" :disabled="!report.okCount || remainMinutes === 0" :loading="importing" @click="confirmImport">确认导入</el-button>
-            <span class="cm-muted cm-small">只导入校验通过的行；校验结果 30 分钟内有效（剩余约 {{ remainMinutes }} 分钟）。</span>
+            <span class="cm-muted cm-small">仅新增校验通过的行，重复行自动跳过；校验结果 30 分钟内有效（剩余约 {{ remainMinutes }} 分钟）。</span>
           </div>
         </div>
         <div v-if="imported" class="cm-ie-done">
-          <span>已成功导入 <b>{{ imported.count }}</b> 条凭证（文件：{{ imported.fileName }}），错误行未导入；批次与审计已写入。</span>
+          <span>已成功新增 <b>{{ imported.count }}</b> 条凭证（跳过重复 {{ imported.skipped || 0 }} 条、错误 {{ imported.errors || 0 }} 条；文件：{{ imported.fileName }}）；批次与审计已写入。</span>
           <el-button size="small" type="primary" plain @click="goCredentials">查看台账</el-button>
         </div>
         <el-alert type="info" :closable="false" show-icon title="模板不含密码、PIN 等敏感字段，导入后由授权人员单独录入。" style="margin-top:12px" />
@@ -70,8 +77,9 @@
         <el-table :data="batches" size="small" border empty-text="暂无导入批次">
           <el-table-column prop="file_name" label="文件名" min-width="220" show-overflow-tooltip />
           <el-table-column prop="total_rows" label="总行数" width="90" align="right" />
-          <el-table-column prop="success_rows" label="成功" width="90" align="right" />
-          <el-table-column prop="fail_rows" label="失败" width="90" align="right" />
+          <el-table-column prop="success_rows" label="新增" width="90" align="right" />
+          <el-table-column prop="skipped_rows" label="跳过重复" width="100" align="right" />
+          <el-table-column prop="invalid_rows" label="错误" width="80" align="right" />
           <el-table-column label="导入人" width="110"><template #default="{ row }">{{ row.imported_by_name || '—' }}</template></el-table-column>
           <el-table-column label="时间" width="160"><template #default="{ row }">{{ formatDateTime(row.created_at) }}</template></el-table-column>
           <el-table-column label="错误明细" width="100">
@@ -208,7 +216,7 @@ async function onFileChange(e) {
     report.value = result
     validatedAt.value = Date.now(); nowTick.value = Date.now()
     currentFileName.value = file.name
-    ElMessage.success(`校验完成：可导入 ${result.okCount} 行，错误 ${result.errorCount} 行`)
+    ElMessage.success(`校验完成：可新增 ${result.okCount} 行，跳过重复 ${result.skipCount || 0} 行，错误 ${result.invalidCount ?? 0} 行`)
   } catch (err) {
     ElMessage.error(err.message || '文件解析失败，请确认文件为有效的 Excel')
   } finally { parsing.value = false }
@@ -245,9 +253,9 @@ async function confirmImport() {
   importing.value = true
   try {
     const r = await importExportApi.confirm(report.value.batchId)
-    imported.value = { count: r.success, fileName: r.fileName }
+    imported.value = { count: r.success, skipped: r.skipped, errors: r.errors, fileName: r.fileName }
     report.value = null; currentFileName.value = ''
-    ElMessage.success(`已成功导入 ${r.success} 条凭证`)
+    ElMessage.success(`已成功新增 ${r.success} 条凭证${r.skipped ? `，跳过重复 ${r.skipped} 条` : ''}`)
     loadBatches()
   } catch (e) { ElMessage.error(e.message || '导入失败') } finally { importing.value = false }
 }

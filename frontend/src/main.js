@@ -39,7 +39,9 @@ setAuthHandlers({
   }
 })
 
-// 登录前拉取公开品牌信息（失败回退默认），再挂载应用，确保登录页与 title/favicon 同步
-useBrandStore(pinia).loadBrand(router.currentRoute.value?.meta?.title)
-
+// 登录前拉取公开品牌信息（失败回退默认），不阻塞挂载；
+// 等待路由首次解析完成后再按当前页标题应用，避免品牌接口慢于路由初始化时覆盖「登录 · ...」等页面标题
 app.mount('#app')
+router.isReady().then(() => {
+  useBrandStore(pinia).loadBrand(router.currentRoute.value?.meta?.title)
+})

@@ -22,6 +22,7 @@ import {
   TEMPLATE_COLUMNS, LABEL_TO_KEY, REQUIRED_LABELS, IMPORT_FIELD_MAP, BOOL_KEYS, DATE_KEYS,
   EXPORT_COLUMNS, MAX_IMPORT_ROWS, MAX_EXPORT_ROWS, STAGING_TTL_MINUTES
 } from './constants.js'
+import { buildDuplicateIndex, rowDedupeKey, findExistingCredential } from './duplicate.js'
 // EXPORT_COLUMNS 使用前端展示键（camelCase），数据库为 snake_case；显式映射，避免关键列为空。
 const EXPORT_DB_KEY = (key) => IMPORT_FIELD_MAP[key] || key
 
@@ -69,6 +70,7 @@ export function buildTemplateWorkbook() {
     else if (c.key === 'ipType') tip = '知识产权与授权许可适用：权利证书填商标/专利/软件著作权/作品著作权/其他；授权许可填品牌授权/技术授权/渠道授权/特许经营/软件许可/其他'
     else if (c.key === 'ipRegistrationNo') tip = '权利证书（注册号/申请号）必填；授权许可可填授权编号'
     else if (c.key === 'licensorName' || c.key === 'licenseScope') tip = '授权许可（LICENSE_GRANT）必填'
+    else if (c.key === 'id') tip = '导出文件自带的凭证编号；填写或原样回导时按编号识别已有凭证并跳过重复，留空则按业务键查重'
     help.addRow([c.label, c.required ? '必填' : '选填', tip, c.example])
   }
   help.addRow([])
@@ -77,6 +79,7 @@ export function buildTemplateWorkbook() {
   help.addRow(['说明', '归属部门留空时默认取归属人所在部门。', '', ''])
   help.addRow(['说明', '旧版带 A./B./C./D. 前缀的一级分类名称与旧二级分类名称仍兼容导入。', '', ''])
   help.addRow(['说明', '原“第三方服务账号”（THIRD_PARTY）已合并到“业务 / 云平台”，导入时自动映射；历史记录保留原显示。', '', ''])
+  help.addRow(['说明', '默认仅新增：库内已存在或文件内重复的凭证行自动跳过并在校验报告与错误明细中标注「重复：…」，不覆盖已有数据。', '', ''])
 
   const enums = wb.addWorksheet('枚举取值')
   enums.addRow(['枚举项', '可选值'])
@@ -174,7 +177,11 @@ export async function validateImport(buffer, fileName, user) {
 
   const okRows = []
   const errorRows = []
-  const filePlatformKeys = new Set()
+  const duplicateRows = []
+  const seenKeys = new Map()
+  const dupIndex = buildDuplicateIndex()
+  let invalidCount = 0
+  let skipCount = 0
 
   for (const { rowNo, cells } of rawRows) {
     const raw = {}
@@ -238,21 +245,37 @@ export async function validateImport(buffer, fileName, user) {
         form.cost_cents = Math.round(n * 100)
       }
     }
-    // 同一文件内平台账号唯一性
-    if (form.category === 'PLATFORM' && form.platform_name && form.account_identifier) {
-      const key = `${form.platform_name}\u0000${form.account_identifier}`
-      if (filePlatformKeys.has(key)) reasons.push('同一文件内平台账号重复')
-      else filePlatformKeys.add(key)
-    }
-
     const baseErrors = validateCredential(form, { mode: 'create' })
     for (const msg of Object.values(baseErrors)) reasons.push(msg)
     const unique = [...new Set(reasons)]
+    const rowName = raw.name || '（未填名称）'
     if (unique.length) {
-      errorRows.push({ rowNo, name: raw.name || '（未填名称）', reasons: unique })
-    } else {
-      okRows.push({ rowNo, form, ownerName: owner ? owner.name : '' })
+      invalidCount++
+      errorRows.push({ rowNo, name: rowName, reasons: unique, type: 'error' })
+      continue
     }
+
+    // 默认策略：跳过重复（库内已存在 / 文件内重复），绝不静默追加或覆盖
+    const dedupe = rowDedupeKey(form, raw.id)
+    if (dedupe && seenKeys.has(dedupe.key)) {
+      const firstRow = seenKeys.get(dedupe.key)
+      const label = dedupe.type === 'id' ? '编号' : '业务键'
+      const entry = { rowNo, name: rowName, reasons: [`重复：文件内第 ${firstRow} 行相同${label}`], type: 'duplicate' }
+      skipCount++
+      duplicateRows.push(entry)
+      errorRows.push(entry)
+      continue
+    }
+    if (dedupe) seenKeys.set(dedupe.key, rowNo)
+    const existing = findExistingCredential(form, raw.id, dupIndex)
+    if (existing) {
+      const entry = { rowNo, name: rowName, reasons: [`重复：已存在凭证 #${existing.id}`], type: 'duplicate' }
+      skipCount++
+      duplicateRows.push(entry)
+      errorRows.push(entry)
+      continue
+    }
+    okRows.push({ rowNo, form, ownerName: owner ? owner.name : '' })
   }
 
   // 暂存校验通过行 + 生成错误明细文件（文件操作在写库事务之外）
@@ -266,9 +289,10 @@ export async function validateImport(buffer, fileName, user) {
     es.columns = [
       { header: '行号', key: 'rowNo', width: 10 },
       { header: '凭证名称', key: 'name', width: 30 },
+      { header: '类型', key: 'type', width: 14 },
       { header: '错误原因', key: 'reason', width: 80 }
     ]
-    for (const e of errorRows) es.addRow({ rowNo: e.rowNo, name: e.name, reason: e.reasons.join('；') })
+    for (const e of errorRows) es.addRow({ rowNo: e.rowNo, name: e.name, type: e.type === 'duplicate' ? '跳过重复' : '错误', reason: e.reasons.join('；') })
     // 先去掉原扩展名再 sanitize，避免生成 `____.xlsx.xlsx` 双扩展名
     const stem = path.basename(String(fileName || 'import')).replace(/\.(xlsx|xls)$/i, '')
     const safeName = stem.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_').slice(0, 80) || 'import'
@@ -288,8 +312,9 @@ export async function validateImport(buffer, fileName, user) {
 
   return {
     batchId, fileName: String(fileName || ''), expiresAt,
-    total: rawRows.length, okCount: okRows.length, errorCount: errorRows.length,
-    errorRows,
+    total: rawRows.length, okCount: okRows.length,
+    skipCount, invalidCount, errorCount: errorRows.length,
+    duplicateRows, errorRows,
     preview: okRows.slice(0, 5).map((r) => ({
       name: r.form.name,
       category: CATEGORY_LABEL[r.form.category] || r.form.category,
@@ -299,9 +324,31 @@ export async function validateImport(buffer, fileName, user) {
   }
 }
 
+// 从错误明细文件统计「跳过重复 / 格式错误」，无需新增数据库迁移即可区分批次统计口径
+async function errorFileStats(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return { skipped: 0, invalid: 0 }
+  try {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.readFile(filePath)
+    const ws = wb.worksheets[0]
+    if (!ws) return { skipped: 0, invalid: 0 }
+    const headers = (ws.getRow(1).values || []).slice(1).map((v) => cellText(v))
+    const reasonIdx = headers.findIndex((h) => h === '错误原因') + 1
+    let skipped = 0, invalid = 0
+    ws.eachRow((row, n) => {
+      if (n === 1) return
+      const reason = cellText(row.getCell(reasonIdx || 4).value)
+      if (!reason) return
+      if (reason.startsWith('重复：')) skipped++
+      else invalid++
+    })
+    return { skipped, invalid }
+  } catch { return { skipped: 0, invalid: 0 } }
+}
+
 // ---------- 确认导入（原子写入） ----------
 
-export function confirmImport(batchId, user) {
+export async function confirmImport(batchId, user) {
   cleanupStaging()
   const db = getDb()
   const batch = db.prepare('SELECT * FROM import_staging_batches WHERE batch_id = ?').get(batchId)
@@ -346,19 +393,29 @@ export function confirmImport(batchId, user) {
   try {
     run()
   } catch (e) {
-    // 事务内任一步失败整批回滚；不静默丢弃错误行
+    // 事务内任一步失败整批回滚；唯一索引兜底冲突转为可读业务错误，不裸露 500
+    if (e && String(e.code || '').startsWith('SQLITE_CONSTRAINT_UNIQUE')) {
+      throw Err.conflict('平台账号“平台名称 + 账号/登录名”在未归档凭证中已存在，导入已整批回滚')
+    }
     throw Err.conflict(`导入失败，整批已回滚：${e.message}`)
   }
+  const stats = await errorFileStats(batch.error_file_path)
   // FR-IMP-04：确认导入后保留错误明细文件（随临时目录清理策略清理），
   // 使批次历史中的"下载错误明细"入口仍可下载；暂存清理只处理 staging 批次，不会误删此文件。
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: 'IMPORT', targetType: 'CREDENTIAL',
-    detail: { fileName: batch.file_name, success: inserted, fail: batch.fail_rows, batchId } })
-  return { success: inserted, batchId, fileName: batch.file_name }
+    detail: { fileName: batch.file_name, success: inserted, skipped: stats.skipped, fail: stats.invalid, batchId } })
+  return { success: inserted, skipped: stats.skipped, errors: stats.invalid, batchId, fileName: batch.file_name }
 }
 
-export function listBatches() {
-  return getDb().prepare(`SELECT b.*, u.name AS imported_by_name FROM import_batches b
+export async function listBatches() {
+  const rows = getDb().prepare(`SELECT b.*, u.name AS imported_by_name FROM import_batches b
     LEFT JOIN users u ON u.id = b.imported_by ORDER BY b.created_at DESC, b.id DESC LIMIT 100`).all()
+  for (const r of rows) {
+    const stats = await errorFileStats(r.error_file_path)
+    r.skipped_rows = stats.skipped
+    r.invalid_rows = stats.invalid
+  }
+  return rows
 }
 
 export function errorFilePath(batchId, user) {

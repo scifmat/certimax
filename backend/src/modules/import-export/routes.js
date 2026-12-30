@@ -63,10 +63,11 @@ router.get('/errors/staging/:batchId', requirePermission('credential:import'), (
 // 确认导入（credential:import）
 router.post('/confirm', requirePermission('credential:import'),
   validate(z.object({ body: z.object({ batchId: z.string().min(1) }) })),
-  (req, res) => ok(res, service.confirmImport(req.body.batchId, req.user), '导入完成'))
+  asyncHandler(async (req, res) => ok(res, await service.confirmImport(req.body.batchId, req.user), '导入完成')))
 
 // 批次历史（credential:import）
-router.get('/batches', requirePermission('credential:import'), (req, res) => ok(res, service.listBatches()))
+router.get('/batches', requirePermission('credential:import'),
+  asyncHandler(async (req, res) => ok(res, await service.listBatches())))
 
 // 导出预览（credential:export）：与导出文件同一套脱敏结果，不写审计
 router.get('/export/preview', requirePermission('credential:export'),
