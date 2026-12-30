@@ -217,6 +217,7 @@ async function onFileChange(e) {
     validatedAt.value = Date.now(); nowTick.value = Date.now()
     currentFileName.value = file.name
     ElMessage.success(`校验完成：可新增 ${result.okCount} 行，跳过重复 ${result.skipCount || 0} 行，错误 ${result.invalidCount ?? 0} 行`)
+    if (result.warnings?.length) ElMessage.warning(result.warnings.slice(0, 3).join('；'))
   } catch (err) {
     ElMessage.error(err.message || '文件解析失败，请确认文件为有效的 Excel')
   } finally { parsing.value = false }

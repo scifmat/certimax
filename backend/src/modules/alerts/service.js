@@ -72,7 +72,14 @@ export function resolveRecipients(c, level) {
   return [...ids].filter(isActiveUser)
 }
 
-// 去重判定：接收人+凭证+级别+当前到期日，在重复间隔内不重复
+// ISO 时间戳（UTC）→ Asia/Shanghai 自然日 YYYY-MM-DD
+function shanghaiDateOf(iso) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date(iso))
+}
+
+// 去重判定：接收人+凭证+级别+当前到期日，在重复间隔内不重复（统一上海自然日，避免跨零点偏一天）
 function shouldGenerate(userId, credentialId, level, expiryDate, repeatDays, baseDate) {
   const db = getDb()
   const last = db.prepare(`SELECT created_at FROM notifications
@@ -80,9 +87,16 @@ function shouldGenerate(userId, credentialId, level, expiryDate, repeatDays, bas
     ORDER BY created_at DESC LIMIT 1`).get(userId, credentialId, level, `%到期日：${expiryDate}%`)
   if (!last) return true
   if (repeatDays === 0) return false // 仅一次
-  const lastDay = String(last.created_at).slice(0, 10)
+  const lastDay = shanghaiDateOf(last.created_at)
   const elapsed = daysLeft(baseDate, lastDay) // baseDate - lastDay
   return elapsed >= repeatDays
+}
+
+// 复核提醒去重：接收人+凭证+复核日期仅生成一次
+function hasReviewNotification(userId, credentialId, reviewDate) {
+  return !!getDb().prepare(`SELECT 1 FROM notifications
+    WHERE user_id = ? AND credential_id = ? AND type = ? AND body LIKE ? LIMIT 1`)
+    .get(userId, credentialId, NOTIF_TYPE.REVIEW, `%复核日期为 ${reviewDate}%`)
 }
 
 function buildBody(c, level, days, baseDate) {
@@ -130,6 +144,7 @@ export function runAlertComputation(baseDate) {
       const dLeft = daysLeft(c.review_date, today)
       if (dLeft >= 0 && dLeft <= reviewDays) {
         for (const uid of resolveRecipients(c, 'ATTENTION')) {
+          if (hasReviewNotification(uid, c.id, c.review_date)) { result.skipped++; continue }
           try {
             ins.run(uid, NOTIF_TYPE.REVIEW, 'INFO', `复核提醒：${c.name}`,
               `凭证 ${c.name} 的复核日期为 ${c.review_date}（剩余 ${dLeft} 天），请及时完成复核。`,
@@ -185,6 +200,8 @@ export function cleanupNotifications(baseDate) {
   const today = baseDate || todayLocal()
   const days = configNumber('notificationReadRetentionDays', 180)
   const cutoff = addDays(today, -days)
-  const info = db.prepare('DELETE FROM notifications WHERE is_read = 1 AND created_at < ?').run(cutoff + 'T23:59:59.999Z')
+  // 上海自然日截止日 → 次日 00:00 上海时间（UTC），避免与 todayLocal() 口径错位
+  const utcUpper = addDays(cutoff, 1) + 'T00:00:00.000Z'
+  const info = db.prepare('DELETE FROM notifications WHERE is_read = 1 AND created_at < ?').run(utcUpper)
   return { deleted: info.changes }
 }

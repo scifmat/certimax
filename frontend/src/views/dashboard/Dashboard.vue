@@ -132,8 +132,8 @@ function onExpiryClick(params) {
 
 const categoryOption = computed(() => ({
   tooltip: { trigger: 'item', formatter: '{b}：{c} 条（{d}%）' },
-  legend: { bottom: 0, type: 'scroll', icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: '#5b6676', fontSize: 12 }, pageTextStyle: { color: '#5b6676' } },
-  series: [{ type: 'pie', radius: ['50%', '74%'], center: ['50%', '44%'], avoidLabelOverlap: true,
+  legend: { bottom: 0, type: 'plain', width: '94%', icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 10, textStyle: { color: '#5b6676', fontSize: 12 }, tooltip: { show: true } },
+  series: [{ type: 'pie', radius: ['46%', '70%'], center: ['50%', '40%'], avoidLabelOverlap: true,
     data: category.value.map((c, i) => ({ name: CATEGORY_NAME[c.name] || c.name, value: c.value, category: c.name, itemStyle: { color: CHART_COLORS[i % CHART_COLORS.length] } })) }]
 }))
 function onCategoryClick(params) { if (params.data?.category) go('/credentials', { category: params.data.category }) }

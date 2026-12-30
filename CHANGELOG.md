@@ -9,6 +9,27 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.25] - 2026-12-30
+
+### Fixed
+
+- **导入编号严格解析与判重绕过（P1-01）**：凭证编号仅接受无前导零的十进制正整数文本，`001`/`1e0`/`+1`/空格等非规范编号给出「编号格式非法，已按业务键判重」提示；ID 查询未命中时继续执行分类业务键、掩码兼容键与组合键判重，不再因不存在正整数编号提前返回而绕过查重；校验报告 `duplicateRows` 增加 `matchType`（`id`/`businessKey`）区分命中方式，导入页展示非法编号提示。
+- **历史分类与导出脱敏字段回导重复（P1-02）**：组合键将历史 `THIRD_PARTY` 与 `BIZ_CLOUD` 归一化等价，长期有效凭证空到期日以空串一致参与；新增平台账号掩码兼容索引与脱敏值跳过规则，使「导出 → 清空编号 → 原样回导」仍能识别重复，零新增。
+- **证照导出过期口径统一（P2-01）**：后端 `expiredTagOf` 与前端编辑页统一改为 `daysLeft(expiry_date, todayLocal()) < 0` 自然日口径，与 `credentialState`/台账一致；到期当天（含北京时 00:00–08:00）不再误标【已过期】。
+- **过期证照逐张二次确认（P2-02）**：`expired_confirmed` 从单布尔升级为按凭证 ID 集合（复用 `watermark_config_json` 的 `__expiredConfirmedIds`，无新增迁移），每勾选一张过期证照单独确认；草稿保存与生成校验按集合判断；旧布尔 `expired_confirmed=1` 兼容映射为当时已选过期项集合。
+- **部门编辑上级不存在返回 500（P2-03）**：`updateDept` 补齐上级存在性、同级重名与空名称校验，并捕获 `SQLITE_CONSTRAINT` 转可读业务错误；错误上级返回 422「上级部门不存在」，不再裸露 500。
+- **证照导出候选部门筛选含下级（P2-04）**：`getCandidates` 的 `deptId` 改用 `deptTreeIds` 展开下级，与台账筛选和数据范围一致，筛选占位更新为「归属部门（含下级）」。
+- **`generatedPages` 跨附件作用域风险（P2-05）**：抽出 `renderPdfPages`，页缓冲完全局部化并在 `finally` 清空；单份 PDF 中途渲染失败只标记该附件失败，不污染下一份 PDF。
+- **备份 manifest 版本动态化（P3-01）**：`schemaVersion` 从 `schema_migrations` 最大版本读取，不再硬编码 `009`。
+- **复核提醒去重与日期口径（P3-02）**：`REVIEW` 通知按接收人+凭证+复核日期去重，多次手动执行预警不再重复生成；`shouldGenerate` 与 `cleanupNotifications` 统一使用 Asia/Shanghai 自然日，消除跨零点偏一天。
+- **手动预警成功文案（P3-03）**：`POST /api/alerts/run` 仅在 `result.skipped === true`（锁冲突）时返回「任务正在执行中」，成功执行返回「预警计算已执行」，不再把跳过通知数误判为锁冲突。
+- **部门同级重名 409 文案（P3-04）**：与创建部门一致返回「同级下部门名称已存在」。
+- **工作台分类占比图例截断（P3-05）**：ECharts 图例由 `scroll` 改为自动换行的 `plain` 布局并调整环形图位置，1366 视口下分类名可读。
+
+### Tests
+
+- 新增 `alpha25-fixes.test.mjs`（43 项后端集成）与 `alpha25-e2e.test.mjs`（9 项浏览器 E2E），注册进 `test:all`、`test:e2e:all`、`test:ci`；覆盖 12 项修复与旧布尔兼容、故障注入页缓冲隔离、失败页不串页、逐张确认、部门树含下级、图例布局等；`test:all`、`test:e2e:all`、`test:ci`、前端构建与交付库校验全通过，交付库保持 12 迁移 / 10 业务表 0 行 / 两哈希不变。
+
 ## [1.0.0-alpha.24] - 2026-12-30
 
 ### Fixed

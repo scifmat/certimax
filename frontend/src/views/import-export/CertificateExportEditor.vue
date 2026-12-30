@@ -86,7 +86,7 @@
             <el-select v-model="candFilter.category" clearable placeholder="分类" size="small" style="width: 130px" @change="loadCandidates">
               <el-option v-for="c in CATEGORIES.filter((x) => ['QUALIFICATION', 'PERSONAL'].includes(x.value))" :key="c.value" :value="c.value" :label="c.label" />
             </el-select>
-            <DeptTreeSelect v-model="candFilter.deptId" :data="depts" width="180px" placeholder="归属部门" @change="loadCandidates" />
+            <DeptTreeSelect v-model="candFilter.deptId" :data="depts" width="180px" placeholder="归属部门（含下级）" @change="loadCandidates" />
             <el-select v-model="candFilter.personId" clearable filterable placeholder="人员" size="small" style="width: 140px" @change="loadCandidates">
               <el-option v-for="u in users" :key="u.id" :value="u.id" :label="u.name" />
             </el-select>
@@ -198,6 +198,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { certificateExportsApi } from '@/api/certificate-exports'
 import { refApi } from '@/api/ref'
 import { CATEGORIES } from '@/utils/constants'
+import { daysLeft } from '@/utils/date'
 import DeptTreeSelect from '@/components/DeptTreeSelect.vue'
 
 const DEFAULT_WATERMARK = {
@@ -220,7 +221,7 @@ const lastWarnings = ref([])
 const form = reactive({
   name: '', purpose: '',
   watermarkConfig: { ...DEFAULT_WATERMARK },
-  expiredConfirmed: false,
+  expiredConfirmedIds: [],
   items: []
 })
 const candidates = ref([])
@@ -241,14 +242,14 @@ function applyProject(data) {
   form.name = data.name || ''
   form.purpose = data.purpose || ''
   form.watermarkConfig = { ...DEFAULT_WATERMARK, ...(data.watermarkConfig || {}) }
-  form.expiredConfirmed = !!data.expiredConfirmed
+  form.expiredConfirmedIds = Array.isArray(data.expiredConfirmedIds) ? [...data.expiredConfirmedIds] : []
   form.items = (data.items || []).map((it) => ({
     itemId: it.id, saved: true,
     credentialId: it.credential_id, fileId: it.file_id,
     credentialName: it.credential_name, fileName: it.file_name, fileType: it.file_type,
     category: it.category, subcategory: it.subcategory,
     personGroupName: it.person_group_name, personUniqueId: it.person_unique_id,
-    expired: !it.is_long_term && it.expiry_date && Date.parse(it.expiry_date) < Date.now(),
+    expired: !it.is_long_term && !!it.expiry_date && (daysLeft(it.expiry_date) ?? 0) < 0,
     expiryDate: it.expiry_date
   }))
   result.value = data.status === 'COMPLETED' && data.outputExists ? data : null
@@ -280,10 +281,10 @@ async function loadCandidates() {
 async function onSelect(row, checked) {
   if (!row.fileId || row.noAttachment) return
   if (checked) {
-    if (row.expired && !form.expiredConfirmed) {
+    if (row.expired && !form.expiredConfirmedIds.includes(row.id)) {
       try {
         await ElMessageBox.confirm(`「${row.name || row.credentialName || row.id}」已过期（到期日 ${row.expiryDate || '—'}）。继续勾选将在导出件水印与清单中标注【已过期】，是否确认？`, '过期证照确认', { type: 'warning', confirmButtonText: '已知悉并勾选', cancelButtonText: '取消' })
-        form.expiredConfirmed = true
+        form.expiredConfirmedIds = [...form.expiredConfirmedIds, row.id]
       } catch { return }
     }
     if (!form.items.some((it) => it.credentialId === row.id && it.fileId === row.fileId)) {
@@ -397,7 +398,7 @@ async function saveDraft({ navigate = true } = {}) {
   try {
     const payload = {
       name: form.name.trim(), purpose: form.purpose.trim(),
-      watermarkConfig: form.watermarkConfig, expiredConfirmed: form.expiredConfirmed,
+      watermarkConfig: form.watermarkConfig, expiredConfirmedIds: form.expiredConfirmedIds,
       items: form.items.map((it, idx) => ({ credentialId: it.credentialId, fileId: it.fileId, sortOrder: idx }))
     }
     const data = projectId.value
@@ -428,8 +429,8 @@ async function generate() {
   if (!form.name.trim()) { ElMessage.warning('请填写项目名称'); return }
   if (!form.purpose.trim()) { ElMessage.warning('请填写项目用途'); return }
   if (!form.items.length) { ElMessage.warning('请至少勾选一个证照附件'); return }
-  if (form.items.some((it) => it.expired) && !form.expiredConfirmed) {
-    ElMessage.warning('已选凭证包含已过期证照，请先确认标注'); return
+  if (form.items.some((it) => it.expired && !form.expiredConfirmedIds.includes(it.credentialId))) {
+    ElMessage.warning('已选凭证包含尚未确认的已过期证照，请先逐张确认标注'); return
   }
   if (projectId.value && result.value && dirty.value) {
     ElMessage.warning('当前项目已生成，修改配置请新建导出项目'); return

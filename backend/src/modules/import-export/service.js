@@ -70,7 +70,7 @@ export function buildTemplateWorkbook() {
     else if (c.key === 'ipType') tip = '知识产权与授权许可适用：权利证书填商标/专利/软件著作权/作品著作权/其他；授权许可填品牌授权/技术授权/渠道授权/特许经营/软件许可/其他'
     else if (c.key === 'ipRegistrationNo') tip = '权利证书（注册号/申请号）必填；授权许可可填授权编号'
     else if (c.key === 'licensorName' || c.key === 'licenseScope') tip = '授权许可（LICENSE_GRANT）必填'
-    else if (c.key === 'id') tip = '导出文件自带的凭证编号；填写或原样回导时按编号识别已有凭证并跳过重复，留空则按业务键查重'
+    else if (c.key === 'id') tip = '导出文件自带的凭证编号（仅接受无前导零的正整数）；编号未命中或格式非法时继续按业务键判重，默认跳过重复、绝不重复追加'
     help.addRow([c.label, c.required ? '必填' : '选填', tip, c.example])
   }
   help.addRow([])
@@ -178,6 +178,7 @@ export async function validateImport(buffer, fileName, user) {
   const okRows = []
   const errorRows = []
   const duplicateRows = []
+  const idWarnings = []
   const seenKeys = new Map()
   const dupIndex = buildDuplicateIndex()
   let invalidCount = 0
@@ -260,16 +261,19 @@ export async function validateImport(buffer, fileName, user) {
     if (dedupe && seenKeys.has(dedupe.key)) {
       const firstRow = seenKeys.get(dedupe.key)
       const label = dedupe.type === 'id' ? '编号' : '业务键'
-      const entry = { rowNo, name: rowName, reasons: [`重复：文件内第 ${firstRow} 行相同${label}`], type: 'duplicate' }
+      const entry = { rowNo, name: rowName, reasons: [`重复：文件内第 ${firstRow} 行相同${label}`], type: 'duplicate', matchType: dedupe.matchType }
       skipCount++
       duplicateRows.push(entry)
       errorRows.push(entry)
       continue
     }
     if (dedupe) seenKeys.set(dedupe.key, rowNo)
-    const existing = findExistingCredential(form, raw.id, dupIndex)
-    if (existing) {
-      const entry = { rowNo, name: rowName, reasons: [`重复：已存在凭证 #${existing.id}`], type: 'duplicate' }
+    const found = findExistingCredential(form, raw.id, dupIndex)
+    if (found.invalidId) {
+      idWarnings.push(`编号格式非法，已按业务键判重（原值：“${String(raw.id).trim()}”）`)
+    }
+    if (found.row) {
+      const entry = { rowNo, name: rowName, reasons: [`重复：已存在凭证 #${found.row.id}`], type: 'duplicate', matchType: found.matchType }
       skipCount++
       duplicateRows.push(entry)
       errorRows.push(entry)
@@ -315,6 +319,7 @@ export async function validateImport(buffer, fileName, user) {
     total: rawRows.length, okCount: okRows.length,
     skipCount, invalidCount, errorCount: errorRows.length,
     duplicateRows, errorRows,
+    warnings: [...new Set(idWarnings)],
     preview: okRows.slice(0, 5).map((r) => ({
       name: r.form.name,
       category: CATEGORY_LABEL[r.form.category] || r.form.category,

@@ -7,8 +7,9 @@ import { getDb, nowISO, audit } from '../../db/index.js'
 import { config } from '../../config/index.js'
 import { Err } from '../../utils/response.js'
 import { sha256 } from '../../utils/crypto.js'
-import { credentialScope } from '../../middleware/scope.js'
+import { credentialScope, deptTreeIds } from '../../middleware/scope.js'
 import { credentialState } from '../credentials/state.js'
+import { daysLeft, todayLocal } from '../credentials/date.js'
 import {
   EXPORT_CATEGORIES, EXPORT_LIMITS, CATEGORY_DIR,
   normalizeWatermarkConfig, normalizeStoredWatermarkConfig, resolveWatermarkText
@@ -19,6 +20,44 @@ import {
 } from './watermark.js'
 
 const generatingLocks = new Set()
+const CONFIRMED_IDS_KEY = '__expiredConfirmedIds'
+
+function parseConfigJson(s) {
+  try { const v = JSON.parse(s || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} }
+}
+
+function normalizeIdList(ids) {
+  return [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter(Number.isInteger))].sort((a, b) => a - b)
+}
+
+/** 兼容旧布尔 expired_confirmed=1：视为当时已选过期项均已确认 */
+function extractConfirmedIds(row) {
+  if (!row) return []
+  const raw = parseConfigJson(row.watermark_config_json)
+  if (Array.isArray(raw[CONFIRMED_IDS_KEY])) return normalizeIdList(raw[CONFIRMED_IDS_KEY])
+  if (row.expired_confirmed === 1 || row.expired_confirmed === true) {
+    try {
+      const items = getDb().prepare(`SELECT i.credential_id, c.expiry_date, c.is_long_term
+        FROM certificate_export_items i JOIN credentials c ON c.id = i.credential_id WHERE i.project_id = ?`).all(row.id)
+      return normalizeIdList(items.filter(it => expiredTagOf(it, { enabled: true, appendExpired: true })).map(it => it.credential_id))
+    } catch { return [] }
+  }
+  return []
+}
+
+function writeConfigJson(watermark, confirmedIds) {
+  return JSON.stringify({ ...watermark, [CONFIRMED_IDS_KEY]: normalizeIdList(confirmedIds) })
+}
+
+function mergeConfirmedIds(currentIds, body, selectedItems, renderConfig) {
+  if (Array.isArray(body.expiredConfirmedIds)) return normalizeIdList(body.expiredConfirmedIds)
+  if (body.expiredConfirmed === true) {
+    const expiredIds = (selectedItems || []).filter(it => expiredTagOf(it.row, renderConfig)).map(it => it.credentialId)
+    return normalizeIdList([...(currentIds || []), ...expiredIds])
+  }
+  if (body.expiredConfirmed === false) return []
+  return normalizeIdList(currentIds || [])
+}
 
 function isSysAdmin(db, user) {
   if (user.is_super_admin === 1 || user.is_super_admin === true) return true
@@ -56,12 +95,13 @@ export function projectView(row) {
   const abs = outputAbsPath(row.output_path)
   const outputExists = !!abs && fs.existsSync(abs)
   let watermark = {}
-  try { watermark = normalizeStoredWatermarkConfig(JSON.parse(row.watermark_config_json || '{}')) } catch { watermark = normalizeStoredWatermarkConfig() }
+  try { watermark = normalizeStoredWatermarkConfig(parseConfigJson(row.watermark_config_json)) } catch { watermark = normalizeStoredWatermarkConfig() }
   let warnings = []
   try { warnings = JSON.parse(row.warning_json || '[]') } catch { warnings = [] }
+  const expiredConfirmedIds = extractConfirmedIds(row)
   return {
     id: row.id, name: row.name, purpose: row.purpose, status: row.status,
-    watermarkConfig: watermark, expiredConfirmed: !!row.expired_confirmed,
+    watermarkConfig: watermark, expiredConfirmed: expiredConfirmedIds.length > 0, expiredConfirmedIds,
     outputName: row.output_name, fileSize: row.file_size, itemCount: row.item_count,
     warnings, errorMessage: row.error_message,
     createdBy: row.created_by, createdByName: row.created_by_name || '',
@@ -126,7 +166,11 @@ export function getCandidates(user, query = {}) {
   const args = []
   if (clause) { where.push(`(${clause})`); args.push(...params) }
   if (query.category && EXPORT_CATEGORIES.includes(query.category)) { where.push('c.category = ?'); args.push(query.category) }
-  if (query.deptId) { where.push('c.owner_dept_id = ?'); args.push(Number(query.deptId)) }
+  if (query.deptId) {
+    const ids = deptTreeIds(Number(query.deptId))
+    where.push(`c.owner_dept_id IN (${ids.map(() => '?').join(',')})`)
+    args.push(...ids)
+  }
   if (query.personId) { where.push('c.owner_user_id = ?'); args.push(Number(query.personId)) }
   if (query.keyword) {
     const kw = `%${String(query.keyword).slice(0, 50)}%`
@@ -205,13 +249,15 @@ export function createProject(user, body = {}) {
   const name = String(body.name || '').trim().slice(0, 100)
   const purpose = String(body.purpose || '').trim().slice(0, 500)
   const watermark = normalizeWatermarkConfig(body.watermarkConfig)
-  const expiredConfirmed = body.expiredConfirmed ? 1 : 0
   const items = validateSelection(user, body.items || [])
+  const renderConfig = { ...watermark, text: resolveWatermarkText(watermark, watermarkContext(user, { name, purpose })) }
+  const confirmedIds = mergeConfirmedIds([], body, items, renderConfig)
+  const expiredConfirmed = confirmedIds.length ? 1 : 0
   const now = nowISO()
   const info = db.prepare(`INSERT INTO certificate_export_projects
     (name, purpose, status, watermark_config_json, expired_confirmed, item_count, created_by, created_at, updated_by, updated_at)
     VALUES (?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?, ?)`)
-    .run(name, purpose, JSON.stringify(watermark), expiredConfirmed, items.length, user.id, now, user.id, now)
+    .run(name, purpose, writeConfigJson(watermark, confirmedIds), expiredConfirmed, items.length, user.id, now, user.id, now)
   const projectId = Number(info.lastInsertRowid)
   saveItems(db, projectId, items)
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: 'CERT_EXPORT_CREATE',
@@ -226,13 +272,19 @@ export function updateDraft(user, id, body = {}) {
   if (row.status !== 'DRAFT' && row.status !== 'FAILED') throw Err.conflict('仅草稿或失败项目可编辑')
   const name = body.name === undefined ? row.name : String(body.name || '').trim().slice(0, 100)
   const purpose = body.purpose === undefined ? row.purpose : String(body.purpose || '').trim().slice(0, 500)
-  const existingWm = (() => { try { return JSON.parse(row.watermark_config_json || '{}') } catch { return {} } })()
+  const existingWm = parseConfigJson(row.watermark_config_json)
   const watermark = body.watermarkConfig ? normalizeWatermarkConfig(body.watermarkConfig) : normalizeStoredWatermarkConfig(existingWm)
-  const expiredConfirmed = body.expiredConfirmed === undefined ? row.expired_confirmed : (body.expiredConfirmed ? 1 : 0)
   const items = body.items === undefined ? null : validateSelection(user, body.items)
+  const renderConfig = { ...watermark, text: resolveWatermarkText(watermark, watermarkContext(user, { name, purpose })) }
+  // 旧布尔 expiredConfirmed=true 未传 items 时，按项目现有过期项兼容确认
+  const effectiveItems = items || db.prepare(`SELECT i.credential_id, c.expiry_date, c.is_long_term
+    FROM certificate_export_items i JOIN credentials c ON c.id = i.credential_id WHERE i.project_id = ?`).all(id)
+    .map((x) => ({ credentialId: x.credential_id, row: x }))
+  const confirmedIds = mergeConfirmedIds(extractConfirmedIds(row), body, effectiveItems, renderConfig)
+  const expiredConfirmed = confirmedIds.length ? 1 : 0
   db.prepare(`UPDATE certificate_export_projects SET name=?, purpose=?, watermark_config_json=?, expired_confirmed=?,
     item_count=?, updated_by=?, updated_at=? WHERE id=?`)
-    .run(name, purpose, JSON.stringify(watermark), expiredConfirmed, items ? items.length : row.item_count, user.id, nowISO(), id)
+    .run(name, purpose, writeConfigJson(watermark, confirmedIds), expiredConfirmed, items ? items.length : row.item_count, user.id, nowISO(), id)
   if (items) saveItems(db, id, items)
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: 'CERT_EXPORT_DRAFT_SAVE',
     targetType: 'CERTIFICATE_EXPORT', targetId: id, detail: { name, itemCount: items ? items.length : row.item_count },
@@ -252,9 +304,10 @@ function getAttachmentForPreview(user, fileId) {
   return row
 }
 
-function expiredTagOf(credRow, config) {
+export function expiredTagOf(credRow, config) {
   if (config.enabled === false || !config.appendExpired) return ''
-  const days = credRow.expiry_date ? Math.floor((Date.parse(credRow.expiry_date) - Date.now()) / 86400000) : null
+  // 与 credentialState / daysLeft 同源：按 Asia/Shanghai 自然日判断，到期当天为 0 天不算过期
+  const days = credRow.expiry_date ? daysLeft(credRow.expiry_date, todayLocal()) : null
   if (credRow.is_long_term || days === null || days >= 0) return ''
   return '【已过期】'
 }
@@ -336,6 +389,17 @@ function zipDirectory(srcDir, outFile) {
   })
 }
 
+/** 单份 PDF 的页缓冲完全局部化；异常时 finally 清空，绝不污染下一份 PDF */
+export async function renderPdfPages(doc, config, expiredText = '', renderPage = renderPdfPagePng) {
+  const pages = []
+  try {
+    for (let p = 1; p <= doc.numPages; p++) pages.push(await renderPage(doc, p, config, expiredText))
+    return [...pages]
+  } finally {
+    pages.length = 0
+  }
+}
+
 export async function generateProject(user, id, { regenerate = false } = {}) {
   const db = getDb()
   const row = assertProjectAccess(user, id)
@@ -355,7 +419,7 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     const purpose = String(project.purpose || '').trim()
     if (!name) throw Err.validation('生成前请填写项目名称')
     if (!purpose) throw Err.validation('生成前请填写项目用途')
-    const configWatermark = normalizeStoredWatermarkConfig((() => { try { return JSON.parse(project.watermark_config_json || '{}') } catch { return {} } })())
+    const configWatermark = normalizeStoredWatermarkConfig(parseConfigJson(project.watermark_config_json))
     const resolvedWatermarkText = resolveWatermarkText(configWatermark, watermarkContext(user, project))
     const renderConfig = { ...configWatermark, text: resolvedWatermarkText }
     ensureChineseFont()
@@ -393,8 +457,10 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     if (totalBytes > EXPORT_LIMITS.MAX_TOTAL_BYTES) throw Err.validation('源文件总大小超过 200MB 上限，请拆分项目')
 
     const expiringItems = items.filter((it) => expiredTagOf(it, renderConfig))
-    if (expiringItems.length && !project.expired_confirmed) {
-      throw Err.validation('已选凭证包含已过期证照，请先确认已知悉并标注「已过期」后再生成')
+    const confirmedIds = extractConfirmedIds(project)
+    const unconfirmed = expiringItems.filter((it) => !confirmedIds.includes(it.credential_id))
+    if (unconfirmed.length) {
+      throw Err.validation('已选凭证包含尚未确认的已过期证照，请先逐张确认已知悉并标注「已过期」后再生成')
     }
 
     fs.mkdirSync(tempDir, { recursive: true })
@@ -403,7 +469,6 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     const manifestRows = []
     const usedPaths = new Set()
     const usedStems = new Set()
-    const generatedPages = []
 
     for (let i = 0; i < expanded.length; i++) {
       const it = expanded[i]
@@ -445,15 +510,12 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
           const handle = await openPdfDocument(srcBuf)
           try {
             pageCount = handle.doc.numPages
-            totalPdfPages += pageCount
-            if (totalPdfPages > EXPORT_LIMITS.MAX_PDF_PAGES) {
+            if (totalPdfPages + pageCount > EXPORT_LIMITS.MAX_PDF_PAGES) {
               throw Err.validation(`PDF 总页数超过 ${EXPORT_LIMITS.MAX_PDF_PAGES} 页上限，请拆分项目`)
             }
-            for (let p = 1; p <= pageCount; p++) {
-              const pageBuf = await renderPdfPagePng(handle.doc, p, renderConfig, expiredTag)
-              generatedPages.push(pageBuf)
-            }
-            const pdfBytes = await composePureImagePdf(generatedPages.splice(0))
+            const itemPages = await renderPdfPages(handle.doc, renderConfig, expiredTag)
+            totalPdfPages += itemPages.length
+            const pdfBytes = await composePureImagePdf(itemPages)
             fs.writeFileSync(dest, pdfBytes)
             outputSha = sha256(pdfBytes)
           } finally { await closePdfDocument(handle) }

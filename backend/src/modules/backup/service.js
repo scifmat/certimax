@@ -73,9 +73,11 @@ export async function createBackup({ triggerType = 'manual', user = null } = {})
     fs.mkdirSync(config.backupsDir, { recursive: true })
     fs.mkdirSync(config.tempDir, { recursive: true })
     dbSnapshot(snapshot)
+    const maxMigration = db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v
     const manifest = {
       product: 'CertiMax', createdAt: nowISO(), includesMasterKey: false,
-      items: ['certimax.db', 'uploads/', 'branding/'], nodeVersion: process.version, schemaVersion: '009'
+      items: ['certimax.db', 'uploads/', 'branding/'], nodeVersion: process.version,
+      schemaVersion: maxMigration || '000'
     }
     await zipSnapshot(snapshot, tmpZip, manifest)
     if (encrypted) {

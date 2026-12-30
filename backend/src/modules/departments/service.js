@@ -46,16 +46,31 @@ export function updateDept(id, form, actor) {
   const dept = db.prepare('SELECT * FROM departments WHERE id = ?').get(id)
   if (!dept) throw Err.notFound('部门不存在')
   const name = String(form.name ?? dept.name).trim()
+  if (!name) throw Err.validation('部门名称不能为空')
   const parentId = form.parent_id !== undefined ? form.parent_id : dept.parent_id
   if (parentId === id) throw Err.validation('上级部门不能是自己')
+  if (parentId && !db.prepare('SELECT 1 FROM departments WHERE id = ?').get(parentId)) {
+    throw Err.validation('上级部门不存在')
+  }
+  if (parentId) {
+    const dup = db.prepare('SELECT 1 FROM departments WHERE parent_id = ? AND name = ? AND id <> ?').get(parentId, name, id)
+    if (dup) throw Err.conflict('同级下部门名称已存在')
+  } else if (db.prepare('SELECT 1 FROM departments WHERE parent_id IS NULL AND name = ? AND id <> ?').get(name, id)) {
+    throw Err.conflict('同级下部门名称已存在')
+  }
   // 防循环：上级不能是自己的后代
   if (parentId) {
     const descendants = collectDescendants(id)
     if (descendants.includes(parentId)) throw Err.validation('上级部门不能是自己的下级部门')
   }
-  db.prepare(`UPDATE departments SET name = ?, parent_id = ?, manager_user_id = ?, sort_order = ?, updated_at = ? WHERE id = ?`)
-    .run(name, parentId, form.manager_user_id !== undefined ? form.manager_user_id : dept.manager_user_id,
-      Number(form.sort_order ?? dept.sort_order), nowISO(), id)
+  try {
+    db.prepare(`UPDATE departments SET name = ?, parent_id = ?, manager_user_id = ?, sort_order = ?, updated_at = ? WHERE id = ?`)
+      .run(name, parentId, form.manager_user_id !== undefined ? form.manager_user_id : dept.manager_user_id,
+        Number(form.sort_order ?? dept.sort_order), nowISO(), id)
+  } catch (e) {
+    if (String(e.code || '').includes('CONSTRAINT')) throw Err.conflict('该部门仍被其他数据引用或引用了无效数据，保存失败')
+    throw e
+  }
   audit({ actorUserId: actor.id, actorAccount: actor.login_account, action: 'DEPT_UPDATE', targetType: 'DEPARTMENT', targetId: id, detail: { name, parentId } })
   return { id }
 }

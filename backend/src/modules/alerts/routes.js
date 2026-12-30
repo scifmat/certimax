@@ -96,7 +96,7 @@ router.put('/rules', validate(saveSchema), (req, res) => {
 // 手动触发预警计算
 router.post('/run', (req, res) => {
   const result = executeAlertJob({ actor: req.user })
-  return ok(res, result, result.skipped ? '任务正在执行中' : '预警计算已执行')
+  return ok(res, result, result.skipped === true ? '任务正在执行中' : '预警计算已执行')
 })
 
 // 执行记录
