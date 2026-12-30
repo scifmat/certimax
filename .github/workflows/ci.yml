@@ -66,6 +66,7 @@ jobs:
         with:
           name: frontend-dist
           path: frontend/dist
+          if-no-files-found: error
           retention-days: 1
 
       - name: Backend integration tests (isolated temp data)
@@ -111,11 +112,24 @@ jobs:
           npm_config_registry: https://registry.npmjs.org/
           npm_config_better_sqlite3_binary_host: https://github.com/WiseLibs/better-sqlite3/releases/download
 
+      - name: Install frontend dependencies (for Vite dev scenarios)
+        # 两个断言场景（phase1-e2e 的 isDev 登录提示、alpha20-ui 的源码模块动态导入）需 vite dev server；
+        # 仅安装依赖，不重复执行 npm run build，npm 缓存由 setup-node 复用。
+        working-directory: frontend
+        run: npm ci
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+
       - name: Download frontend dist artifact
         uses: actions/download-artifact@v4
         with:
           name: frontend-dist
           path: frontend/dist
+
+      - name: Verify frontend dist artifact
+        run: |
+          test -f frontend/dist/index.html || { echo "frontend/dist/index.html 缺失，dist artifact 下载路径异常"; exit 1; }
+          echo "frontend/dist artifact 已就绪：$(ls frontend/dist/index.html)"
 
       - name: Install Noto CJK font for watermark rendering tests
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
@@ -130,11 +144,13 @@ jobs:
         working-directory: backend
         run: npx playwright install chromium --with-deps
 
-      - name: Run browser E2E (isolated, single build from artifact)
+      - name: Run browser E2E (isolated, reuse dist artifact)
         env:
           CERTIMAX_DISABLE_JOBS: '1'
+          CERTIMAX_TEST_SKIP_BUILD: '1'
         run: |
-          # 使用 main job 上传的 frontend/dist，Express 同源托管，不再逐场景启动 Vite dev。
+          # 复用 main job 上传的 frontend/dist（Express 同源托管），跳过 vite build；
+          # 仅 phase1-e2e 与 alpha20-ui 两个 dev 断言场景按需启动 Vite dev。
           set -e
           CHROME_BIN=""
           for c in chromium chromium-browser google-chrome; do

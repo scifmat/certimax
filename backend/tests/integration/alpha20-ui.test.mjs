@@ -37,7 +37,8 @@ async function login() {
   await inputs.nth(0).fill('admin')
   await inputs.nth(1).fill(NEW_PWD)
   await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-  await settle(page, 600)
+  await page.waitForURL('**/#/dashboard', { timeout: 15000 })
+  await settle(page, 300)
 }
 
 try {
@@ -126,6 +127,8 @@ try {
   ck('Enter 搜索跳转到凭证台账并携带 keyword 且输入框回显',
     page.url().includes('#/credentials?keyword=A20GlobalSearch') && (await searchInput.inputValue()) === 'A20GlobalSearch',
     page.url().split('#')[1])
+  await page.locator('.cm-content').getByText('A20GlobalSearch凭证').first().waitFor({ state: 'visible', timeout: 10000 }).catch(() => {})
+  await settle(page, 300)
   const filteredText = await txt('.cm-content')
   ck('列表按关键字过滤命中目标凭证', filteredText.includes('A20GlobalSearch凭证') && !filteredText.includes('企业营业执照'),
     filteredText.slice(0, 120))

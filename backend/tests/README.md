@@ -18,6 +18,7 @@
 
 | 参数 | 默认值 | 说明 |
 |---|---|---|
+| `CERTIMAX_TEST_SKIP_BUILD` | 未设置 | 设为 `1` 时复用已有 `frontend/dist`（要求 `dist/index.html` 存在，否则报错中止）；CI e2e job 使用 |
 | `CERTIMAX_TEST_WORKERS` | `1` | 并行 worker 数（上限 2）；破坏性场景固定串行在 W0，不共享 SQLite 写库 |
 | `CERTIMAX_COOKIE_SECURE` | `0` | 测试环境关闭 Secure Cookie，同源 HTTP 可用 |
 | `CERTIMAX_LOG_LEVEL` | `warn` | 测试降噪；`--verbose` 恢复 `info` |

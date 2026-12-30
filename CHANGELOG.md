@@ -9,6 +9,20 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.27] - 2026-12-30
+
+### Fixed
+
+- **CI 远端 Browser E2E job `sh: 1: vite: not found`**：
+  - `backend/tests/run-all.mjs` 支持 `CERTIMAX_TEST_SKIP_BUILD=1` 或 `--skip-build` 跳过整轮前端构建，且仅在 `frontend/dist/index.html` 存在时允许跳过；dist 缺失即报错中止，避免误用旧产物；跳过时输出「复用已有 dist，跳过前端构建」。`--phase=e2e`、`--phase=all`、`--only` 行为一致，`test:ci` 全 API 场景不受影响。
+  - `phase1-e2e`（登录页 `isDev` 首次使用提示）与 `alpha20-ui`（动态 `import('/src/utils/user-format.js')`）两个场景依赖 Vite dev server：CI e2e job 恢复 `frontend npm ci`（依赖安装，不重复构建，npm 缓存由 setup-node 复用），并在 dist 下载后校验 `frontend/dist/index.html`；runner 对缺少 `frontend/node_modules/vite/bin/vite.js` 的情况给出明确报错。
+  - `actions/upload-artifact@v4` 增加 `if-no-files-found: error`，确保构建产物缺失时 main job 立即失败。本轮 CI e2e job 仍保留 `continue-on-error: true` 以观察远端稳定性。
+
+### Tests
+
+- 本地等价 e2e job 验证：`CERTIMAX_TEST_SKIP_BUILD=1 npm run test:e2e:all` 跳过构建（0 次 build）、22 场景 / 400 断言全部通过；dist 改名后同命令报错中止（RC=1）；`npm run test:ci` / `npm run test:all` / `npm run test:e2e:all` 与交付库校验均通过，断言数不减。
+- 顺带加固 `alpha20-ui.test.mjs` 两处等待（登录跳转改 `waitForURL`、关键字过滤前等待目标行可见），消除高负载下的偶发提前断言，断言内容与数量不变。
+
 ## [1.0.0-alpha.26] - 2026-12-30
 
 ### Changed

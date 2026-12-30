@@ -1,4 +1,5 @@
-// 统一回归 runner v2：单次前端构建、同源 dist 托管、测试模板 SQLite、共享浏览器、分组与串行破坏性场景。
+// 统一回归 runner v2：单次前端构建（可用 CERTIMAX_TEST_SKIP_BUILD=1 / --skip-build 复用已有 dist）、
+// 同源 dist 托管、测试模板 SQLite、共享浏览器、分组与串行破坏性场景。
 // 用法：node tests/run-all.mjs [--phase=all|ci|e2e|<legacy-phase>] [--only=<name>] [--keep-temp] [--verbose] [--skip-build]
 import fs from 'node:fs'
 import os from 'node:os'
@@ -85,7 +86,9 @@ const phaseArg = args.find((a) => a.startsWith('--phase='))?.split('=')[1] || 'a
 const onlyArg = args.find((a) => a.startsWith('--only='))?.split('=')[1] || ''
 const keepTemp = args.includes('--keep-temp')
 const verbose = args.includes('--verbose')
-const skipBuild = args.includes('--skip-build')
+const skipBuild = args.includes('--skip-build') || process.env.CERTIMAX_TEST_SKIP_BUILD === '1'
+const distIndexHtml = path.join(frontendRoot, 'dist', 'index.html')
+const viteBin = path.join(frontendRoot, 'node_modules', 'vite', 'bin', 'vite.js')
 const ciMode = args.includes('--ci') || phaseArg === 'ci' || phaseArg === 'e2e'
 const workerCount = Math.min(2, Math.max(1, Number(process.env.CERTIMAX_TEST_WORKERS || '1')))
 
@@ -275,7 +278,6 @@ async function runScenario(s, laneBase, laneChildren, templateDirs) {
   let frontUrl = null
   if (s.devServer) {
     const webPort = laneBase.nextWebPort()
-    const viteBin = path.join(frontendRoot, 'node_modules', 'vite', 'bin', 'vite.js')
     spawnProcess(process.execPath, [viteBin, '--port', String(webPort), '--strictPort'], frontendRoot,
       { VITE_API_PROXY_TARGET: `http://127.0.0.1:${apiPort}`, CERTIMAX_TEST_MODE: '1', BROWSER: 'none' }, `${s.name}-frontend`, laneChildren)
     const deadline = Date.now() + 20000
@@ -315,7 +317,7 @@ async function runLane(laneIndex, scenarios, templateDirs) {
 async function main() {
   console.log(`临时根目录：${tempRoot}`)
   console.log(`端口策略：API 从 3102 起，每 worker 占 100 端口段，不使用 3000/5173；并行 worker=${workerCount}`)
-  console.log(`前端策略：整轮单次构建 + Express 同源托管 dist；测试 Cookie Secure=0`)
+  console.log(`前端策略：整轮单次构建（可复用 dist）+ Express 同源托管 dist；测试 Cookie Secure=0`)
 
   if (!ciMode) {
     const before = checkDelivery('测试前交付库校验')
@@ -331,9 +333,27 @@ async function main() {
   }
   console.log(`选中场景：${selected.length} 个（API ${selected.filter((s) => !s.frontend).length} / E2E ${selected.filter((s) => s.frontend).length}）`)
 
-  // 前端构建：整轮一次；--only 调试模式跳过构建
-  if (selected.some((s) => s.frontend) && !onlyArg && !skipBuild) await runBuild()
-  else if (onlyArg && selected.some((s) => s.frontend)) console.log('调试模式 --only：跳过前端构建，使用现有 dist')
+  // 前端构建策略（--phase=e2e / all / --only 行为一致）：
+  // - 需要前端的场景才涉及构建；test:ci 全 API 不受影响。
+  // - 设置 CERTIMAX_TEST_SKIP_BUILD=1 或 --skip-build 时复用已有 dist（必须存在 index.html），否则构建失败立即中止。
+  // - --only 调试模式同样复用已有 dist（必须存在 index.html）。
+  const needsFrontend = selected.some((s) => s.frontend)
+  if (!needsFrontend) {
+    console.log('前端策略：本轮全 API 场景，无需构建')
+  } else if (skipBuild || onlyArg) {
+    if (!fs.existsSync(distIndexHtml)) {
+      throw new Error(`跳过前端构建要求 ${distIndexHtml} 存在，未找到（请先运行前端构建或检查 dist artifact），立即中止回归`)
+    }
+    console.log(`复用已有 dist，跳过前端构建（${distIndexHtml}）`)
+  } else {
+    await runBuild()
+  }
+
+  // 两个 dev 模式断言场景（phase1-e2e / alpha20-ui）需要 frontend node_modules 中的 vite
+  const devScenarios = selected.filter((s) => s.devServer)
+  if (devScenarios.length && !fs.existsSync(viteBin)) {
+    throw new Error(`场景 ${devScenarios.map((s) => s.name).join(', ')} 需要 Vite dev，但缺少 ${viteBin}（请在 frontend 目录执行 npm ci），立即中止回归`)
+  }
 
   // 模板库：两种变体在独立子进程生成，避免污染 runner 自身 env 与交付库
   const templateDirs = {}
