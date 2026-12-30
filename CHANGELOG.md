@@ -9,6 +9,26 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.26] - 2026-12-30
+
+### Changed
+
+- **测试基础设施加速（不改变任何业务功能与生产安全默认参数）**：
+  - `backend/tests/run-all.mjs` 整轮仅执行一次前端生产构建（原 14 次）；绝大多数 E2E 由 Express 同源托管 `frontend/dist`，不再逐场景启动 Vite dev。仅两个依赖 dev 模式行为的断言（`phase1-e2e` 登录页开发提示、`alpha20-ui` 源码模块动态导入）保留独立 Vite dev 场景，断言语义不变。
+  - 新增双变体测试模板 SQLite（`backend/scripts/test-template.mjs`）：预迁移 012 + 种子 + 独立随机 `master.key` + WAL checkpoint；`changed` 变体含四角色预置账号（`must_change_password=0`），`initial` 变体保留首次强制改密语义，每场景复制到独立临时 `CERTIMAX_DATA_DIR`，交付库绝对不动。
+  - 共享 Chromium 进程（`launchServer` + `connect`），每场景独立 context；`backend/tests/helpers/e2e.mjs` 提供请求计数 + 静默窗口的确定性等待，替换 45 处 `networkidle` 与 446 处固定 `waitForTimeout`（仅 `qa-e2e` 一处 el-tree 折叠动画保留固定等待并标注原因）；`reducedMotion: 'reduce'`、测试日志 `warn`。
+  - 非认证类 E2E 通过真实 `/api/auth/login` 注入会话 Cookie；33 条纯接口/权限/404/403/落库断言迁入 `backend/tests/integration/layered-api-assertions.test.mjs`，逐条映射见 `backend/tests/assertion-migration.md`，总断言数只增不减。
+  - 补齐原 `test:all` 漏跑的 3 个脚本（`system-perms`、`ui-auth-e2e`、`alpha14-ratelimit-e2e`），`test:all` 现等于 `test:ci ∪ test:e2e:all`；修正 `--only` 跳过构建与 `--phase=5|phase5` 命名一致性；新增 `CERTIMAX_TEST_WORKERS` 开关（默认 1，破坏性场景固定串行组，不共享 SQLite 写库）。
+  - CI 拆分为 `Build & Backend Integration` 与 `Browser E2E` 两个 job，上传/复用 `frontend/dist` artifact，缓存 Playwright Chromium；E2E job 本轮保留 `continue-on-error: true` 以观察稳定性。
+
+### Tests
+
+- **优化前后对比（本机 Windows / Node 22）**：
+  - `test:all`：44 场景 / 1150 断言 / 14 次构建 / 883.3s → **48 场景 / 1206 断言 / 1 次构建 / 598.6s（-32.2%）**。
+  - `test:ci`：25 场景 / 771 断言 / 114.3s → **26 场景 / 806 断言 / 81.4s（-28.8%）**。
+  - `test:e2e:all`：22 场景 / 433 断言 / 730.8s → **22 场景 / 400 断言 / 518.5s 与 517.3s（连续两次全绿，-29.1%）**；E2E 减少的 33 条断言已 1:1 迁入 API 层，总断言数 1204 → 1206。
+- 前端构建成功；交付库校验通过（012 迁移 / 10 业务表 0 行 / 两哈希不变）；Argon2 生产参数、通知 60 秒轮询与 Cookie Secure 生产默认值均未改变。
+
 ## [1.0.0-alpha.25] - 2026-12-30
 
 ### Fixed

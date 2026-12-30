@@ -1,21 +1,18 @@
 // Alpha 14 登录限流浏览器 E2E：429 页面提示含等待秒数、等待后恢复登录（并保留首次强制改密流程）。
-import { chromium } from 'playwright-core'
-import { existsSync } from 'node:fs'
+import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady } from '../helpers/e2e.mjs'
 
-const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
-if (!existsSync(CHROME)) { console.error(`[E2E] 浏览器不存在：${CHROME}`); process.exit(1) }
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })
-const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+const browser = await connectOrLaunchBrowser()
+const page = await (await createContext(browser, { viewport: { width: 1366, height: 768 } })).newPage()
 let pass = 0, fail = 0
 const ck = (n, c, d = '') => { if (c) { pass++; console.log('ok  ', n, d ? '→ ' + d : '') } else { fail++; console.log('FAIL', n, d ? '→ ' + d : '') } }
 async function submitLogin(account, password) {
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
+  await gotoReady(page, FRONT + '/#/login')
   await page.locator('.cm-login-card input').nth(0).fill(account)
   await page.locator('.cm-login-card input').nth(1).fill(password)
   await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
 }
 try {
   // 后端以 CERTIMAX_LOGIN_RATE_LIMIT=1、CERTIMAX_LOGIN_RATE_WINDOW_MS=6000 启动，

@@ -1,15 +1,13 @@
 // Alpha 15 浏览器 E2E：系统管理菜单改名、品牌配置全站联动、Logo 上传/恢复、接口失败回退与视口巡检。
-import { chromium } from 'playwright-core'
-import { existsSync, writeFileSync } from 'node:fs'
+import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady } from '../helpers/e2e.mjs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
-if (!existsSync(CHROME)) { console.error(`[E2E] 浏览器不存在：${CHROME}`); process.exit(1) }
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const ADMIN_PWD = process.env.ADMIN_PWD || 'Init@Pass2026!X'
-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })
-const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+const browser = await connectOrLaunchBrowser()
+const page = await (await createContext(browser, { viewport: { width: 1366, height: 768 } })).newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message))
 let pass = 0, fail = 0
@@ -22,13 +20,13 @@ async function api(path, options = {}) {
     return { status: res.status, data: data?.data, message: data?.message }
   }, { path, options })
 }
-async function goto(p, hash) { await p.evaluate((h) => { location.hash = h }, hash); await p.waitForTimeout(550) }
+async function goto(p, hash) { await p.evaluate((h) => { location.hash = h }, hash); await settle(p, 550) }
 async function uiLogin(p, account, password) {
-  await p.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
+  await gotoReady(p, FRONT + '/#/login')
   await p.locator('.cm-login-card input').nth(0).fill(account)
   await p.locator('.cm-login-card input').nth(1).fill(password)
   await p.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-  await p.waitForTimeout(850)
+  await settle(p, 850)
 }
 const PAGES = [
   ['#/system/users', '系统用户管理'],
@@ -41,8 +39,8 @@ const titleOk = (pageTitle) => documentTitle => documentTitle === `${pageTitle} 
 
 try {
   // ---------- 登录页未登录品牌信息 ----------
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(500)
+  await gotoReady(page, FRONT + '/#/login')
+  await settle(page, 500)
   const brandPub = await api('/branding')
   const loginBrandText = (await txt('.cm-login-brand-text')).replace(/\s+/g, ' ')
   ck('登录页未登录读取公开品牌接口', brandPub.status === 200 && loginBrandText.includes('CertiMax') && loginBrandText.includes('企业凭证管理平台'),
@@ -70,19 +68,19 @@ try {
   await enRow.locator('.cfg-control input').first().fill('CertiMax QA')
   await zhRow.locator('.cfg-control input').first().fill('企业凭证 QA 平台')
   await page.getByRole('button', { name: /保存（/ }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const sideNew = (await txt('.cm-sidebar')).replace(/\s+/g, ' ')
   const titleNew = await page.title()
   ck('保存中英文名称即时联动侧边栏与 document.title', sideNew.includes('CertiMax QA') && sideNew.includes('企业凭证 QA 平台') && titleNew.includes('CertiMax QA') && titleNew.includes('企业凭证 QA 平台'),
     `side=${sideNew.slice(0, 100)} title=${titleNew}`)
   await page.getByRole('button', { name: '退出登录' }).count().catch(() => {})
-  await page.locator('.cm-user-chip').first().click(); await page.waitForTimeout(200)
-  await page.getByText('退出登录').first().click(); await page.waitForTimeout(550)
-  await page.waitForTimeout(400)
+  await page.locator('.cm-user-chip').first().click(); await settle(page, 200)
+  await page.getByText('退出登录').first().click(); await settle(page, 550)
+  await settle(page, 400)
   const loginNew = (await txt('.cm-login-brand-text')).replace(/\s+/g, ' ')
   ck('重新打开登录页显示新品牌名称', loginNew.includes('CertiMax QA') && loginNew.includes('企业凭证 QA 平台'), loginNew)
   await uiLogin(page, 'admin', ADMIN_PWD)
-  await page.waitForTimeout(400)
+  await settle(page, 400)
 
   // ---------- Logo 上传与 favicon/侧边栏/登录页联动 ----------
   await goto(page, '#/system/configs')
@@ -96,21 +94,21 @@ try {
     page.getByRole('button', { name: '上传 / 替换 Logo' }).click()
   ])
   await chooser.setFiles(logoPath)
-  await page.waitForTimeout(900)
+  await settle(page, 900)
   const versionAfter = await page.locator('link[rel~="icon"]').getAttribute('href')
   const sideLogo = await page.locator('.cm-logo-mark').getAttribute('src')
   ck('上传 Logo 后 favicon 与侧边栏 Logo 即时更新', versionAfter !== versionBefore && sideLogo === versionAfter,
     `before=${versionBefore} after=${versionAfter}`)
   ck('点击「上传 / 替换 Logo」按钮无未捕获异常', errors.length === 0, JSON.stringify(errors))
-  await page.locator('.cm-user-chip').first().click(); await page.waitForTimeout(200)
-  await page.getByText('退出登录').first().click(); await page.waitForTimeout(550)
-  await page.waitForTimeout(350)
+  await page.locator('.cm-user-chip').first().click(); await settle(page, 200)
+  await page.getByText('退出登录').first().click(); await settle(page, 550)
+  await settle(page, 350)
   const loginLogo = await page.locator('.cm-login-mark').getAttribute('src')
   ck('登录页 Logo 同步使用上传的品牌 Logo', loginLogo === versionAfter, loginLogo)
   await uiLogin(page, 'admin', ADMIN_PWD)
   await goto(page, '#/system/configs')
   await page.getByRole('button', { name: '恢复默认' }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const versionReset = await page.locator('link[rel~="icon"]').getAttribute('href')
   ck('恢复默认 Logo 后 favicon 版本回到 default', (versionReset || '').includes('v=default'), versionReset)
 
@@ -118,12 +116,12 @@ try {
   await enRow.locator('.cfg-control input').first().fill('CertiMax')
   await zhRow.locator('.cfg-control input').first().fill('企业凭证管理平台')
   await page.getByRole('button', { name: /保存（/ }).click()
-  await page.waitForTimeout(600)
-  await page.locator('.cm-user-chip').first().click(); await page.waitForTimeout(200)
-  await page.getByText('退出登录').first().click(); await page.waitForTimeout(550)
+  await settle(page, 600)
+  await page.locator('.cm-user-chip').first().click(); await settle(page, 200)
+  await page.getByText('退出登录').first().click(); await settle(page, 550)
   await page.route('**/api/branding', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 500, message: 'error' }) }))
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(500)
+  await gotoReady(page, FRONT + '/#/login')
+  await settle(page, 500)
   const fallbackBrand = (await txt('.cm-login-brand-text')).replace(/\s+/g, ' ')
   ck('公开品牌接口失败时回退默认品牌且不阻塞登录页', fallbackBrand.includes('CertiMax') && fallbackBrand.includes('企业凭证管理平台'), fallbackBrand)
   await uiLogin(page, 'admin', ADMIN_PWD)

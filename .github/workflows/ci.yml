@@ -61,6 +61,13 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+
       - name: Backend integration tests (isolated temp data)
         working-directory: backend
         run: npm run test:ci
@@ -83,6 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     continue-on-error: true
+    needs: main
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -96,25 +104,37 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
 
-      - name: Install dependencies
-        run: |
-          (cd backend && npm ci)
-          (cd frontend && npm ci)
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_better_sqlite3_binary_host: https://github.com/WiseLibs/better-sqlite3/releases/download
+
+      - name: Download frontend dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
 
       - name: Install Noto CJK font for watermark rendering tests
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-1.49.1
 
       - name: Install Playwright Chromium
         working-directory: backend
         run: npx playwright install chromium --with-deps
 
-      - name: Run browser E2E (isolated)
+      - name: Run browser E2E (isolated, single build from artifact)
         env:
           CERTIMAX_DISABLE_JOBS: '1'
         run: |
-          # 浏览器 E2E 为独立允许失败的 job；只跑 8 个浏览器场景，不重复后端集成测试。
-          # 关键：CHROME_PATH 必须在本 step 内 export 才能传给同一 step 的 npm run
-          # （>> $GITHUB_ENV 只对后续 step 生效，曾导致测试仍回退到 Windows 默认路径）。
+          # 使用 main job 上传的 frontend/dist，Express 同源托管，不再逐场景启动 Vite dev。
           set -e
           CHROME_BIN=""
           for c in chromium chromium-browser google-chrome; do

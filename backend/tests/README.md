@@ -1,5 +1,32 @@
 # backend 测试
 
+## 加速回归 runner（v2，当前使用）
+
+`backend/tests/run-all.mjs` 为统一回归入口，已按测试基础设施优化：
+
+- **单次前端构建**：整轮只构建一次 `frontend/dist`，绝大多数 E2E 由 Express 同源托管 dist（`FRONTEND_URL=API_URL`），不再逐场景启动 Vite dev。仅 `phase1-e2e`（登录页「首次使用（开发环境提示）」`v-if="isDev"`）与 `alpha20-ui`（动态 `import('/src/utils/user-format.js')`）两个断言依赖 Vite dev，runner 仅为这两个场景启动 dev server，断言语义完全保留。
+- **双变体测试模板 SQLite**：`node scripts/test-template.mjs --out <temp> --variant=changed|initial` 预执行 12 迁移、种子、独立随机 `master.key` 并收敛 WAL：
+  - `changed`：四角色预置账号（`admin` / `tpl_cert` / `tpl_mgr` / `tpl_emp`）已改密、`must_change_password=0`，供非认证类 E2E 复制复用；
+  - `initial`：仅初始超管且 `must_change_password=1`，与 `init-admin` 等价，供依赖首次强制改密的 API 集成复用。
+  - 模板与每场景数据目录均位于系统临时目录，绝不触碰 `backend/data` 交付库；测试前后仍执行 `delivery-check.mjs`。
+- **fresh-init 独立场景**：认证/强制改密/锁定/限流/备份恢复/密钥/同标签切换等破坏性场景不套模板，仍从 `init-admin` 全新初始化。
+- **共享浏览器 + 确定性等待**：runner 启动一个 Chromium `launchServer`，所有 E2E 场景通过 `connect()` 复用同一进程、每场景独立 context；`tests/helpers/e2e.mjs` 提供 `settle()`/`gotoReady()`/`waitAppReady()`（请求计数 + 100ms 静默 + 2 rAF），替代 `networkidle` 与固定 `waitForTimeout`；仅 `qa-e2e` 一处 el-tree 折叠动画保留固定等待并标注原因。
+- **分层与登录态复用**：非认证类 E2E 通过 `loginViaApi()` 走真实 `/api/auth/login` 注入会话 Cookie；33 条纯接口/权限/落库断言迁入 `integration/layered-api-assertions.test.mjs`，逐条映射见 `tests/assertion-migration.md`，总断言数不减。
+- **场景集合**：`npm run test:all` = `test:ci ∪ test:e2e:all`（48 个场景，含原漏跑的 `system-perms`、`ui-auth-e2e`、`alpha14-ratelimit-e2e` 与新增 `layered-api-assertions`）。
+
+环境变量 / runner 参数：
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `CERTIMAX_TEST_WORKERS` | `1` | 并行 worker 数（上限 2）；破坏性场景固定串行在 W0，不共享 SQLite 写库 |
+| `CERTIMAX_COOKIE_SECURE` | `0` | 测试环境关闭 Secure Cookie，同源 HTTP 可用 |
+| `CERTIMAX_LOG_LEVEL` | `warn` | 测试降噪；`--verbose` 恢复 `info` |
+| `CERTIMAX_TEST_BROWSER_WS` | runner 自动注入 | 共享浏览器 WS 端点；独立运行 E2E 时自动回退启动本机浏览器 |
+| `CERTIMAX_TEST_STRICT_WAIT` | 未设置 | 设为 `1` 时 `settle()` 退化为原始固定等待，用于 flaky 诊断 |
+| `--only=<name>` | — | 仅运行指定场景，跳过构建（调试用） |
+| `--phase=5\|phase5` | `all` | 数字与 `phaseN` 命名等价；支持 `ci` / `e2e` |
+| `--keep-temp` / `--skip-build` | 关闭 | 保留临时目录 / 跳过前端构建 |
+
 ## 目录
 
 - `unit/`：纯函数单测（加密、口令哈希、日期、状态机、数据范围构造）。
@@ -91,9 +118,9 @@ INIT_ADMIN_PASSWORD='Init@Pass2026!X' npm run test:e2e
 - `phase5-regression.test.mjs`：35 passed / 0 failed（批量创建、续期边界、权限矩阵、导入导出边界、仪表盘一致性）
 - `phase5-e2e.test.mjs`：30 passed / 0 failed（新增批量创建 UI、退回/取消、通知跳详情、阶段 6 占位页校验）
 
-## 统一回归 runner（推荐）
+## 统一回归 runner（历史说明，现行以 v2 节为准）
 
-一条命令重复运行全部阶段，自动处理目录/端口隔离、初始化、健康检查、进程与临时目录清理：
+下列命令仍可用，隔离策略中的构建次数/模板/端口以本文顶部「加速回归 runner（v2）」为准：
 
 ```bash
 cd backend

@@ -1,14 +1,9 @@
 // Alpha 19 浏览器 E2E：登录页五类文案卡片、侧边栏副名与用户信息去重、浏览器标题规则、
 // 站点配置保存联动与刷新生效、接口失败回退默认、1366 下无截断。
-import { chromium } from 'playwright-core'
-import { existsSync, readFileSync } from 'node:fs'
+import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady } from '../helpers/e2e.mjs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
-if (!existsSync(CHROME)) {
-  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
-  process.exit(1)
-}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
 const NEW_PWD = 'A19Web@Root2026!'
@@ -20,8 +15,8 @@ const versionText = (() => {
   return `v${core} ` + pre.split('.').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
 })()
 
-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })
-const page = await browser.newPage({ viewport: { width: 1600, height: 900 } })
+const browser = await connectOrLaunchBrowser()
+const page = await (await createContext(browser, { viewport: { width: 1600, height: 900 } })).newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message))
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) errors.push('CONSOLE: ' + m.text().slice(0, 160)) })
@@ -34,11 +29,11 @@ const ck = (name, cond, detail = '') => {
 const txt = async (sel) => (await page.locator(sel).first().textContent().catch(() => '')) || ''
 async function goto(hash) {
   await page.evaluate((h) => { location.hash = h }, hash)
-  await page.waitForTimeout(500)
+  await settle(page, 500)
 }
 try {
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(500)
+  await gotoReady(page, FRONT + '/#/login')
+  await settle(page, 500)
 
   // ---------- 登录页文案、标题与四张卡片 ----------
   const loginTitle = await page.title()
@@ -71,7 +66,7 @@ try {
     await inputs.nth(0).fill(account)
     await inputs.nth(1).fill(pwd)
     await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-    await page.waitForTimeout(600)
+    await settle(page, 600)
   }
   await fillLogin('admin', INIT_PWD)
   if (page.url().includes('change-password')) {
@@ -80,7 +75,7 @@ try {
     await pwds.nth(1).fill(NEW_PWD)
     await pwds.nth(2).fill(NEW_PWD)
     await page.locator('button').filter({ hasText: '确认修改并重新登录' }).click()
-    await page.waitForTimeout(600)
+    await settle(page, 600)
   }
   await fillLogin('admin', NEW_PWD)
   ck('管理员登录进工作台', page.url().includes('dashboard'), page.url().split('#')[1])
@@ -129,33 +124,33 @@ try {
   await enRow.locator('.cfg-control input').first().fill('CertiMax A19')
   await zhRow.locator('.cfg-control input').first().fill('凭证协同平台')
   await page.getByRole('button', { name: /保存（/ }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const sideCustom = (await txt('.cm-sidebar')).replace(/\s+/g, ' ')
   const titleCustom = await page.title()
   ck('保存配置后侧边栏与标题即时联动',
     sideCustom.includes('CertiMax A19') && sideCustom.includes('凭证协同平台')
     && titleCustom === '系统基础配置 · CertiMax A19 凭证协同平台',
     `side=${sideCustom.slice(0, 80)} title=${titleCustom}`)
-  await page.reload({ waitUntil: 'networkidle' })
-  await page.waitForTimeout(600)
+  await page.reload({ waitUntil: 'domcontentloaded' }); await waitAppReady(page)
+  await settle(page, 600)
   ck('刷新后自定义品牌仍生效', (await txt('.cm-logo-sub')).trim() === '凭证协同平台' && (await page.title()) === '系统基础配置 · CertiMax A19 凭证协同平台')
 
   // 恢复默认
   await enRow.locator('.cfg-control input').first().fill('CertiMax')
   await zhRow.locator('.cfg-control input').first().fill('企业凭证管理平台')
   await page.getByRole('button', { name: /保存（/ }).click()
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   ck('恢复默认后标题与副名同步回默认',
     (await txt('.cm-logo-sub')).trim() === '企业凭证管理平台' && (await page.title()) === `系统基础配置 · ${DEFAULT_TITLE}`)
 
   // ---------- 品牌接口失败回退默认 ----------
   await page.locator('.cm-user-chip').first().click()
-  await page.waitForTimeout(200)
+  await settle(page, 200)
   await page.getByText('退出登录').first().click()
-  await page.waitForTimeout(550)
+  await settle(page, 550)
   await page.route('**/api/branding', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 500, message: 'error' }) }))
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(500)
+  await gotoReady(page, FRONT + '/#/login')
+  await settle(page, 500)
   ck('接口失败回退默认品牌且标题仍为默认规则',
     (await txt('.cm-login-brand-text')).includes('企业凭证管理平台') && (await page.title()) === `登录 · ${DEFAULT_TITLE}`)
 

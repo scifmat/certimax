@@ -1,20 +1,14 @@
 // Alpha 23 浏览器 E2E：水印配置新布局、字号/缩放/颜色、无水印导出、部门负责人真实流程。
-import { chromium } from 'playwright-core'
-import { existsSync } from 'node:fs'
+import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady } from '../helpers/e2e.mjs'
 import { createCanvas } from '@napi-rs/canvas'
 import { PDFDocument } from 'pdf-lib'
 
-const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
-if (!existsSync(CHROME)) {
-  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
-  process.exit(1)
-}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
 const NEW_PWD = 'A23Web@Root2026!'
 
-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+const browser = await connectOrLaunchBrowser()
+const page = await (await createContext(browser, { viewport: { width: 1920, height: 1080 } })).newPage()
 const errors = []
 const previewResponses = []
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message))
@@ -55,24 +49,24 @@ const api = async (url, opts = {}) => page.evaluate(async ({ url, opts }) => {
 }, { url, opts })
 
 async function login(account, password, newPwd = '') {
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(300)
+  await gotoReady(page, FRONT + '/#/login')
+  await settle(page, 300)
   const inputs = page.locator('.cm-login-card input')
   await inputs.nth(0).fill(account)
   await inputs.nth(1).fill(password)
   await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   if (newPwd && page.url().includes('change-password')) {
     const pwds = page.locator('input[type="password"]')
     await pwds.nth(0).fill(password)
     await pwds.nth(1).fill(newPwd)
     await pwds.nth(2).fill(newPwd)
     await page.locator('button').filter({ hasText: '确认修改并重新登录' }).click()
-    await page.waitForTimeout(600)
+    await settle(page, 600)
     await inputs.nth(0).fill(account)
     await inputs.nth(1).fill(newPwd)
     await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-    await page.waitForTimeout(600)
+    await settle(page, 600)
   }
 }
 
@@ -134,8 +128,8 @@ try {
   ck('准备部门负责人账号与范围外凭证', !!mgr?.id && !!otherDept?.id)
 
   // ---------- 水印配置区新布局 ----------
-  await page.goto(FRONT + '/#/import-export/certificate-exports/new', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(700)
+  await gotoReady(page, FRONT + '/#/import-export/certificate-exports/new')
+  await settle(page, 700)
   const wm = page.locator('.cm-export-left .cm-card').nth(1)
   const info = page.locator('.cm-export-left .cm-card').nth(0)
   const wmText = await wm.textContent()
@@ -161,7 +155,7 @@ try {
     && mEmpty.desc && mEmpty.desc.y >= mEmpty.body.bottom,
     JSON.stringify({ title: mEmpty.title, gap: mEmpty.bottomGap, emptyHint: mEmpty.emptyHint }))
   await page.evaluate(() => { document.querySelector('.cm-content').scrollTop = 600 })
-  await page.waitForTimeout(250)
+  await settle(page, 250)
   const mScrolled = await previewMetrics()
   ck('左侧滚动后右侧预览保持 sticky 且底部仍贴近视口',
     mScrolled.bottomGap >= 16 && mScrolled.bottomGap <= 24 && mScrolled.card.y >= 90,
@@ -170,7 +164,7 @@ try {
 
   const rows = page.locator('.cm-export-left .el-table').first().locator('.el-table__body tbody tr')
   await rows.filter({ hasText: 'A23E2E高新证书' }).locator('.el-checkbox').first().click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const img = page.locator('.cm-export-preview img')
   const src0 = await img.getAttribute('src').catch(() => '')
   const mJpg = await previewMetrics()
@@ -183,25 +177,25 @@ try {
   // 超长项目名称/用途
   await info.locator('input').nth(0).fill('2026年度高新技术企业及软件企业资质对外投标专用证照资料包含全部子公司补充证明文件')
   await info.locator('input').nth(1).fill('用于重大项目招投标资格审查与公示环节仅限本次对外提供使用不得挪作他用')
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   ck('超长项目名称/用途预览不报错', previewResponses.every((s) => s === 200) && !!(await img.getAttribute('src').catch(() => '')))
   await info.locator('input').nth(0).fill('A23E2E投标项目')
   await info.locator('input').nth(1).fill('A23E2E投标用途')
-  await page.waitForTimeout(600)
+  await settle(page, 600)
 
   // 字号 / 整体缩放 / 颜色调节
   const srcBefore = await img.getAttribute('src').catch(() => '')
   await wm.locator('.el-slider__button-wrapper').nth(0).focus(); await page.keyboard.press('ArrowRight')
-  await page.waitForTimeout(500)
+  await settle(page, 500)
   const srcFont = await img.getAttribute('src').catch(() => '')
   await wm.locator('.el-slider__button-wrapper').nth(1).focus(); await page.keyboard.press('ArrowRight')
-  await page.waitForTimeout(500)
+  await settle(page, 500)
   const srcScale = await img.getAttribute('src').catch(() => '')
   await wm.locator('.el-color-picker').click()
-  await page.waitForTimeout(250)
+  await settle(page, 250)
   await page.locator('.el-color-predefine__color-selector[aria-label*="dc2626"]').click()
   await page.locator('.el-color-footer__btn').filter({ hasText: '确定' }).click()
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   const srcColor = await img.getAttribute('src').catch(() => '')
   ck('字号/整体缩放/颜色变化均触发预览刷新',
     srcFont !== srcBefore && srcScale !== srcFont && srcColor !== srcScale && previewResponses.every((s) => s === 200),
@@ -209,14 +203,14 @@ try {
 
   // PDF 单页预览与翻页控件位置
   await rows.filter({ hasText: '营业执照-两页.pdf' }).locator('.el-checkbox').first().click()
-  await page.waitForTimeout(400)
+  await settle(page, 400)
   await page.locator('.cm-preview-head .el-select').click()
-  await page.waitForTimeout(250)
+  await settle(page, 250)
   await page.locator('.el-select-dropdown:visible .el-select-dropdown__item').filter({ hasText: '营业执照-两页.pdf' }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const mPdf1 = await previewMetrics()
   await page.locator('.cm-preview-pager button').filter({ hasText: '下一页' }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const mPdf2 = await previewMetrics()
   const pdfRatioOk = mPdf1.img && Math.abs((mPdf1.img.w / mPdf1.img.h) - (mPdf1.img.naturalW / mPdf1.img.naturalH)) < 0.02
   ck('多页 PDF 单页预览、翻页与底部对齐正常',
@@ -227,41 +221,41 @@ try {
 
   // 关闭水印并生成
   await wm.locator('.el-switch').first().click()
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   const noWmSrc = await img.getAttribute('src').catch(() => '')
   ck('关闭水印后预览正常', !!noWmSrc && previewResponses.every((s) => s === 200))
   await page.locator('.cm-export-actions button').filter({ hasText: '保存草稿' }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const draftId = Number(page.url().match(/certificate-exports\/(\d+)\/edit/)?.[1] || 0)
   const draft = (await api(`/api/certificate-exports/${draftId}`)).data.data
   ck('无水印草稿保存成功', draftId > 0 && draft.watermarkConfig.enabled === false && draft.watermarkConfig.text === '',
     JSON.stringify(draft.watermarkConfig))
   await page.locator('.cm-export-actions button').filter({ hasText: '生成并打包' }).click()
-  await page.waitForTimeout(1600)
+  await settle(page, 1600)
   const gen = (await api(`/api/certificate-exports/${draftId}`)).data.data
   ck('无水印项目生成打包成功且页面显示下载入口（新建页直接生成不丢结果）',
     gen.status === 'COMPLETED' && gen.outputExists === true && (await txt('.cm-export-actions')).includes('下载'))
-  await page.goto(FRONT + '/#/import-export?tab=certificate', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(500)
+  await gotoReady(page, FRONT + '/#/import-export?tab=certificate')
+  await settle(page, 500)
   const listRow = page.locator('.cm-content .el-table tbody tr').filter({ hasText: 'A23E2E投标项目' }).first()
   await listRow.locator('button').filter({ hasText: '删除' }).click()
-  await page.waitForTimeout(250)
+  await settle(page, 250)
   await page.locator('.el-message-box:visible button').filter({ hasText: '删除' }).click()
-  await page.waitForTimeout(500)
+  await settle(page, 500)
 
   // ---------- 部门负责人真实浏览器流程 ----------
   await page.context().clearCookies()
-  await page.waitForTimeout(200)
+  await settle(page, 200)
   await login('a23e2emgr', 'User@Pass2026!', 'A23Mgr@Pass2026!')
   ck('部门负责人登录', page.url().includes('dashboard'), `url=${page.url().split('#')[1]} toast=${await txt('.el-message')}`)
-  await page.goto(FRONT + '/#/import-export/certificate-exports/new', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(700)
+  await gotoReady(page, FRONT + '/#/import-export/certificate-exports/new')
+  await settle(page, 700)
   const mgrCandText = await txt('.cm-export-left .el-table')
   ck('部门负责人候选仅含本部门证书、不含范围外证书',
     mgrCandText.includes('A23E2E高新证书') && !mgrCandText.includes('A23E2E范围外证书'))
   await page.locator('.cm-export-left .el-table').first().locator('.el-table__body tbody tr')
     .filter({ hasText: 'A23E2E高新证书' }).locator('.el-checkbox').first().click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const mgrPreviewSrc = await img.getAttribute('src').catch(() => '')
   ck('部门负责人勾选后预览 200 且无「服务内部错误」',
     !!mgrPreviewSrc && mgrPreviewSrc.startsWith('blob:')
@@ -270,12 +264,12 @@ try {
   await info.locator('input').nth(0).fill('A23E2E部门负责人项目')
   await info.locator('input').nth(1).fill('部门投标用途')
   await page.locator('.cm-export-actions button').filter({ hasText: '生成并打包' }).click()
-  await page.waitForTimeout(1800)
+  await settle(page, 1800)
   ck('部门负责人生成打包成功', (await txt('.cm-export-actions')).includes('已生成'))
 
   // 125% 等效视口（1536x864）：左右分栏、底部对齐
   await page.setViewportSize({ width: 1536, height: 864 })
-  await page.waitForTimeout(300)
+  await settle(page, 300)
   const m125 = await previewMetrics()
   ck('125% 等效视口下预览区底部对齐且无错位',
     m125.bottomGap >= 16 && m125.bottomGap <= 24 && m125.overflow <= 1 && m125.cardOverflow <= 1
@@ -284,7 +278,7 @@ try {
 
   // 1366 上下布局
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.waitForTimeout(300)
+  await settle(page, 300)
   const layout1366 = await page.evaluate(() => ({
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     cardOverflow: (() => { const c = document.querySelector('.cm-export-left .cm-card:nth-child(2)'); return c ? c.scrollWidth - c.clientWidth : 0 })()

@@ -1,18 +1,12 @@
 // Alpha 21 浏览器 E2E：证照导出页签、独立新建页左右分栏、同源预览、草稿/生成/重新生成、1366/1920 布局。
-import { chromium } from 'playwright-core'
-import { existsSync } from 'node:fs'
+import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady, loginViaApi } from '../helpers/e2e.mjs'
 
-const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
-if (!existsSync(CHROME)) {
-  console.error(`[E2E] 浏览器不存在：${CHROME}。请设置 CHROME_PATH 指向本机 Chrome/Chromium。`)
-  process.exit(1)
-}
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
 const NEW_PWD = 'A21Web@Root2026!'
 
-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] })
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
+const browser = await connectOrLaunchBrowser()
+const page = await (await createContext(browser, { viewport: { width: 1920, height: 1080 } })).newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push('PAGEERROR: ' + e.message))
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) errors.push('CONSOLE: ' + m.text().slice(0, 160)) })
@@ -32,26 +26,11 @@ const api = async (url, opts = {}) => page.evaluate(async ({ url, opts }) => {
   return { status: res.status, data: await res.json().catch(() => null) }
 }, { url, opts })
 
+// 登录态复用：真实 /api/auth/login 注入会话 Cookie，不绕过鉴权；本脚本不测登录 UI
 async function login() {
-  await page.goto(FRONT + '/#/login', { waitUntil: 'networkidle' })
-  await page.waitForTimeout(400)
-  const inputs = page.locator('.cm-login-card input')
-  await inputs.nth(0).fill('admin')
-  await inputs.nth(1).fill(INIT_PWD)
-  await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-  await page.waitForTimeout(600)
-  if (page.url().includes('change-password')) {
-    const pwds = page.locator('input[type="password"]')
-    await pwds.nth(0).fill(INIT_PWD)
-    await pwds.nth(1).fill(NEW_PWD)
-    await pwds.nth(2).fill(NEW_PWD)
-    await page.locator('button').filter({ hasText: '确认修改并重新登录' }).click()
-    await page.waitForTimeout(600)
-  }
-  await inputs.nth(0).fill('admin')
-  await inputs.nth(1).fill(NEW_PWD)
-  await page.locator('.cm-login-card button').filter({ hasText: '登录' }).click()
-  await page.waitForTimeout(600)
+  await gotoReady(page, FRONT + '/#/login')
+  await loginViaApi(page, FRONT, 'admin', NEW_PWD)
+  await gotoReady(page, FRONT + '/#/dashboard')
 }
 
 try {
@@ -90,17 +69,17 @@ try {
 
   // ---------- 一级页签 ----------
   await page.evaluate(() => { location.hash = '#/import-export' })
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   const tabs = await page.locator('.cm-ie-tabs .el-tabs__item').allTextContents()
   ck('导入导出页一级页签为台账导入导出 / 证照导出', tabs.some((t) => t.includes('台账导入导出')) && tabs.some((t) => t.includes('证照导出')), tabs.join(' | '))
   await page.locator('.cm-ie-tabs .el-tabs__item').filter({ hasText: '证照导出' }).click()
-  await page.waitForTimeout(500)
+  await settle(page, 500)
   ck('切换到证照导出页签并更新 ?tab=certificate', page.url().includes('tab=certificate') && (await txt('.cm-content')).includes('新建导出项目'))
   const beforeReload = page.url()
-  await page.goto(beforeReload, { waitUntil: 'networkidle' })
-  await page.waitForTimeout(200)
+  await gotoReady(page, beforeReload)
+  await settle(page, 200)
   const immediateUrl = page.url()
-  await page.waitForTimeout(1000)
+  await settle(page, 1000)
   const afterReloadText = await txt('.cm-content')
   const activeTabText = await txt('.cm-ie-tabs .el-tabs__item.is-active')
   ck('刷新后保持证照导出页签', page.url().includes('tab=certificate') && afterReloadText.includes('新建导出项目'),
@@ -108,7 +87,7 @@ try {
 
   // ---------- 独立新建页与左右分栏 ----------
   await page.locator('button').filter({ hasText: '新建导出项目' }).click({ timeout: 6000 })
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   const editorUrl = page.url()
   const activeMenuText = await txt('.el-menu-item.is-active')
   ck('进入独立新建页且左侧菜单高亮导入导出',
@@ -138,20 +117,20 @@ try {
     html: (await c1Rows.first().innerHTML().catch(() => '')).slice(0, 240) })
   ck('候选中存在可勾选的营业执照附件', (await c1Rows.count()) > 0 && (await c1Rows.locator('.el-checkbox.is-disabled').count()) === 0, diag)
   if ((await c1Rows.count()) > 0) await c1Rows.locator('.el-checkbox').click({ timeout: 6000 })
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const previewSrc = await page.locator('.cm-export-preview img').getAttribute('src').catch(() => '')
   ck('勾选后调用后端同源预览并显示 PNG', !!previewSrc && previewSrc.startsWith('blob:'), previewSrc.slice(0, 40))
 
   // 调整水印参数触发展示刷新
   await page.locator('.cm-export-left .el-slider__button').first().focus()
   await page.keyboard.press('ArrowRight')
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   ck('水印参数变化后预览仍正常', !!(await page.locator('.cm-export-preview img').getAttribute('src').catch(() => '')))
 
   // 勾选过期凭证触发二次确认
   const expiredRow = rows.filter({ hasText: 'A21E2E职称证' })
   await expiredRow.locator('.el-checkbox').click()
-  await page.waitForTimeout(300)
+  await settle(page, 300)
   const confirmVisible = await page.locator('.el-message-box:visible').filter({ hasText: '过期证照确认' }).count()
   if (confirmVisible) await page.locator('.el-message-box:visible button').filter({ hasText: '已知悉并勾选' }).click()
   ck('勾选过期证照弹出二次确认', confirmVisible >= 1, `confirm=${confirmVisible}`)
@@ -160,7 +139,7 @@ try {
   await page.locator('.cm-export-left input').nth(0).fill('A21E2E导出项目')
   await page.locator('.cm-export-left input').nth(1).fill('投标专用')
   await page.locator('.cm-export-actions button').filter({ hasText: '保存草稿' }).click()
-  await page.waitForTimeout(700)
+  await settle(page, 700)
   const draftUrl = page.url()
   const draftToast = await txt('.el-message')
   const draftList = (await api('/api/certificate-exports')).data?.data?.items || []
@@ -168,8 +147,8 @@ try {
     `url=${draftUrl.split('#')[1]} toast=${draftToast} projects=${draftList.length}`)
 
   // 刷新恢复草稿
-  await page.reload({ waitUntil: 'networkidle' })
-  await page.waitForTimeout(700)
+  await page.reload({ waitUntil: 'domcontentloaded' }); await waitAppReady(page)
+  await settle(page, 700)
   const restored = await txt('.cm-export-editor')
   const nameVal = await page.locator('.cm-export-left input').nth(0).inputValue()
   const purposeVal = await page.locator('.cm-export-left input').nth(1).inputValue()
@@ -178,13 +157,13 @@ try {
 
   // 生成并打包
   await page.locator('.cm-export-actions button').filter({ hasText: '生成并打包' }).click({ timeout: 6000 })
-  await page.waitForTimeout(1500)
+  await settle(page, 1500)
   const genText = await txt('.cm-content')
   ck('生成成功并展示结果摘要与下载入口', genText.includes('已生成') && genText.includes('下载') && genText.includes('告警明细'), genText.slice(-180))
 
   // 1366 布局（上下排列，无溢出）
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.waitForTimeout(300)
+  await settle(page, 300)
   const layout1366 = await page.evaluate(() => {
     const left = document.querySelector('.cm-export-left')?.getBoundingClientRect()
     const right = document.querySelector('.cm-export-right')?.getBoundingClientRect()
@@ -195,7 +174,7 @@ try {
 
   // 返回列表并验证输出缺失「需重新生成」
   await page.locator('.cm-export-editor button').filter({ hasText: '返回项目列表' }).click()
-  await page.waitForTimeout(600)
+  await settle(page, 600)
   const listText = await txt('.cm-content')
   ck('列表显示已完成项目与下载/删除操作', listText.includes('A21E2E导出项目')
     && listText.includes('下载') && listText.includes('删除'))

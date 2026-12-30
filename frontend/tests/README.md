@@ -1,5 +1,7 @@
 # tests 前端测试
 
+> 说明：`e2e/` 下 3 个脚本为早期原型阶段的遗留脚本，依赖 mock Pinia store，**不参与当前任何 npm script 与 CI 回归**，仅作历史留存；正式浏览器 E2E 全部位于 `backend/tests/integration/`，由 `backend/tests/run-all.mjs` 统一编排。
+
 - `e2e/smoke.mjs`：业务逻辑冒烟测试（Pinia store + 规则，基于 Vite SSR，无需浏览器）。
 - `e2e/pages-roles.mjs`：浏览器 E2E——登录、角色、数据范围、全路由渲染、控制台报错。
 - `e2e/core-flow.mjs`：浏览器 E2E——续期闭环、保险库、审计等核心流程。
