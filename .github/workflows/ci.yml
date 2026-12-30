@@ -52,6 +52,15 @@ jobs:
       - name: Install Noto CJK font for watermark rendering tests
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
 
+      - name: Verify Noto CJK font for watermark rendering
+        run: |
+          set -e
+          ls -l /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc 2>/dev/null || true
+          fc-match "Noto Sans CJK SC"
+          fc-list :lang=zh | grep -i "Noto Sans CJK" | head -5
+          test -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc || test -f /usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc || {
+            echo "未找到 Noto CJK 字体文件，证照水印渲染测试将失败"; exit 1; }
+
       - name: Version consistency check
         run: |
           test "$(node scripts/version.mjs)" = "$(node -p "require('./backend/package.json').version")"
@@ -92,6 +101,8 @@ jobs:
     timeout-minutes: 25
     continue-on-error: true
     needs: main
+    env:
+      CERTIMAX_TEST_FAILURE_SUMMARY: ${{ runner.temp }}/e2e-failure-summary.txt
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -134,6 +145,14 @@ jobs:
       - name: Install Noto CJK font for watermark rendering tests
         run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
 
+      - name: Verify Noto CJK font for watermark rendering
+        run: |
+          set -e
+          fc-match "Noto Sans CJK SC"
+          fc-list :lang=zh | grep -i "Noto Sans CJK" | head -5
+          test -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc || test -f /usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc || {
+            echo "未找到 Noto CJK 字体文件，证照水印渲染测试将失败"; exit 1; }
+
       - name: Cache Playwright Chromium
         uses: actions/cache@v4
         with:
@@ -148,6 +167,7 @@ jobs:
         env:
           CERTIMAX_DISABLE_JOBS: '1'
           CERTIMAX_TEST_SKIP_BUILD: '1'
+          CERTIMAX_TEST_FAILURE_SUMMARY: ${{ runner.temp }}/e2e-failure-summary.txt
         run: |
           # 复用 main job 上传的 frontend/dist（Express 同源托管），跳过 vite build；
           # 仅 phase1-e2e 与 alpha20-ui 两个 dev 断言场景按需启动 Vite dev。
@@ -166,3 +186,22 @@ jobs:
           echo "Using CHROME_PATH=$CHROME_BIN"
           export CHROME_PATH="$CHROME_BIN"
           cd backend && npm run test:e2e:all
+
+      - name: Report sanitized E2E failure assertions
+        if: failure()
+        run: |
+          if [ -f "$CERTIMAX_TEST_FAILURE_SUMMARY" ]; then
+            echo "==== 失败断言摘要（已脱敏） ===="
+            cat "$CERTIMAX_TEST_FAILURE_SUMMARY"
+          else
+            echo "未生成失败断言摘要文件（可能 runner 异常退出，请查看上一步日志）"
+          fi
+
+      - name: Upload sanitized E2E failure summary
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-summary
+          path: ${{ runner.temp }}/e2e-failure-summary.txt
+          if-no-files-found: ignore
+          retention-days: 3

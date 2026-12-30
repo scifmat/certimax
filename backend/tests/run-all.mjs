@@ -135,14 +135,43 @@ async function stopAll(children) {
   children.length = 0
 }
 
+// 失败断言摘要：仅记录 ck 名称，剥离 → 后的实际值（可能含临时密码/敏感文本）
+const failureAssertions = []
+function collectFailureAssertions(label, text) {
+  for (const line of String(text).split(/\r?\n/)) {
+    if (/^\s*FAIL\s/.test(line)) {
+      const name = line.replace(/^\s*FAIL\s+/, '').split('→')[0].trim().slice(0, 200)
+      failureAssertions.push(`[${label}] FAIL ${name}`)
+    }
+  }
+}
+
 function runCommand(cmd, cmdArgs, cwd, env, label) {
   return new Promise((resolve) => {
     const realCmd = cmd === 'npm' ? npmCmd : cmd
     const child = spawn(realCmd, cmdArgs, {
-      cwd, env: { ...process.env, ...env }, stdio: 'inherit',
+      cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'],
       shell: process.platform === 'win32' && realCmd.endsWith('.cmd')
     })
-    child.on('exit', (code) => resolve(code === 0))
+    let outBuf = '', errBuf = ''
+    child.stdout?.on('data', (d) => {
+      const s = String(d)
+      process.stdout.write(s)
+      outBuf += s
+      const lines = outBuf.split('\n'); outBuf = lines.pop() || ''
+      collectFailureAssertions(label, lines.join('\n'))
+    })
+    child.stderr?.on('data', (d) => {
+      const s = String(d)
+      process.stderr.write(s)
+      errBuf += s
+      const lines = errBuf.split('\n'); errBuf = lines.pop() || ''
+      collectFailureAssertions(label, lines.join('\n'))
+    })
+    child.on('exit', (code) => {
+      collectFailureAssertions(label, outBuf + '\n' + errBuf)
+      resolve(code === 0)
+    })
   })
 }
 
@@ -405,6 +434,19 @@ async function main() {
 
   console.log(`\n==== 回归结果：${failures.length === 0 ? '全部通过' : `失败 ${failures.length} 项`} ====`)
   if (failures.length) failures.forEach((f) => console.error(' - ' + f))
+  // 脱敏失败断言摘要（仅断言名与场景名，不含实际值/密码/密钥/数据库内容），供 CI 上传 artifact
+  if (process.env.CERTIMAX_TEST_FAILURE_SUMMARY && (failures.length || failureAssertions.length)) {
+    const summary = [
+      'CertiMax 回归失败断言摘要（已脱敏，仅含断言名称）',
+      ...failures.map((f) => `[场景] ${f}`),
+      ...failureAssertions
+    ].join('\n') + '\n'
+    try {
+      fs.mkdirSync(path.dirname(path.resolve(process.env.CERTIMAX_TEST_FAILURE_SUMMARY)), { recursive: true })
+      fs.writeFileSync(process.env.CERTIMAX_TEST_FAILURE_SUMMARY, summary, 'utf-8')
+      console.log(`失败断言摘要已写入：${process.env.CERTIMAX_TEST_FAILURE_SUMMARY}`)
+    } catch (e) { console.error('写入失败断言摘要失败：', e.message) }
+  }
   process.exit(failures.length ? 1 : 0)
 }
 

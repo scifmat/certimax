@@ -1,6 +1,6 @@
 // Alpha 22 浏览器 E2E：自由文本水印、自动附加、部门树完整展开与筛选、JPG/PDF 单页预览、
 // 异常提示、过期确认、草稿恢复与生成打包、1366/1920 布局。
-import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady, loginViaApi } from '../helpers/e2e.mjs'
+import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady, loginViaApi, waitForNewBlobSrc, waitForText } from '../helpers/e2e.mjs'
 import { createCanvas } from '@napi-rs/canvas'
 import { PDFDocument } from 'pdf-lib'
 
@@ -168,7 +168,7 @@ try {
   // ---------- 问题一：JPG 与 PDF 单页预览 ----------
   const jpgRow = rows.filter({ hasText: 'A22E2E高新证书' })
   await jpgRow.locator('.el-checkbox').click()
-  await settle(page, 700)
+  await waitForNewBlobSrc(page, '.cm-export-preview img')
   const img1 = page.locator('.cm-export-preview img')
   const jpgSrc = await img1.getAttribute('src').catch(() => '')
   const naturalW = await img1.evaluate((el) => el.naturalWidth).catch(() => 0)
@@ -183,11 +183,13 @@ try {
   await page.locator('.cm-preview-head .el-select').click()
   await settle(page, 250)
   await page.locator('.el-select-dropdown:visible .el-select-dropdown__item').filter({ hasText: 'A22E2E营业执照' }).click()
-  await settle(page, 700)
+  await waitForText(page, '.cm-preview-pager', '第 1 / 2 页')
+  await waitForNewBlobSrc(page, '.cm-export-preview img', jpgSrc)
   const pager1 = await txt('.cm-preview-pager')
   const pdfSrc1 = await img1.getAttribute('src').catch(() => '')
   await page.locator('.cm-preview-pager button').filter({ hasText: '下一页' }).click()
-  await settle(page, 700)
+  await waitForText(page, '.cm-preview-pager', '第 2 / 2 页')
+  await waitForNewBlobSrc(page, '.cm-export-preview img', pdfSrc1)
   const pager2 = await txt('.cm-preview-pager')
   const pdfSrc2 = await img1.getAttribute('src').catch(() => '')
   ck('PDF 单页预览正常且可翻页（不整份渲染）',
@@ -197,9 +199,10 @@ try {
   // ---------- 项目信息变更与参数调整实时刷新 ----------
   const beforeCount = previewResponses.length
   const infoCard = page.locator('.cm-export-left .cm-card').nth(0)
+  const srcBeforeInfo = await img1.getAttribute('src').catch(() => '')
   await infoCard.locator('input').nth(0).fill('A22E2E投标项目')
   await infoCard.locator('input').nth(1).fill('XX项目投标')
-  await settle(page, 600)
+  await waitForNewBlobSrc(page, '.cm-export-preview img', srcBeforeInfo)
   ck('填写项目名称/用途触发水印预览刷新且无 500',
     previewResponses.length > beforeCount && previewResponses.every((r) => r.status === 200),
     `requests=${previewResponses.length - beforeCount}`)
@@ -209,13 +212,14 @@ try {
     await page.keyboard.press('ArrowRight')
     await settle(page, 400)
   }
+  await waitForNewBlobSrc(page, '.cm-export-preview img', srcBeforeSliders)
   const srcAfterSliders = await img1.getAttribute('src').catch(() => '')
   ck('调整字号/缩放/透明度/角度/密度后预览实时刷新',
     srcAfterSliders !== srcBeforeSliders && previewResponses.every((r) => r.status === 200),
     `before=${srcBeforeSliders.slice(0, 24)} after=${srcAfterSliders.slice(0, 24)}`)
 
   await infoCard.locator('input').nth(0).fill('仅用于{测试}|投标&特殊<>字符')
-  await settle(page, 600)
+  await waitForNewBlobSrc(page, '.cm-export-preview img', srcAfterSliders)
   ck('项目名称含花括号/竖线/特殊字符不触发预览错误',
     previewResponses.every((r) => r.status === 200) && !String(await txt('.el-message')).includes('服务内部错误')
     && !!(await img1.getAttribute('src').catch(() => '')),
@@ -233,7 +237,7 @@ try {
   // 过期证照二次确认名称正确（不出现 undefined）
   const expiredRow = rows.filter({ hasText: 'A22E2E过期资质' })
   await expiredRow.locator('.el-checkbox').click()
-  await settle(page, 300)
+  await waitForText(page, '.el-message-box:visible', 'A22E2E过期资质')
   const confirmText = await txt('.el-message-box:visible')
   ck('过期证照二次确认显示正确名称',
     confirmText.includes('A22E2E过期资质') && !confirmText.includes('undefined'), confirmText.slice(0, 100))
@@ -245,7 +249,8 @@ try {
 
   // ---------- 草稿保存与刷新恢复 ----------
   await page.locator('.cm-export-actions button').filter({ hasText: '保存草稿' }).click()
-  await settle(page, 700)
+  await page.waitForURL('**/certificate-exports/*/edit', { timeout: 20000 }).catch(() => {})
+  await settle(page, 300)
   const pid = Number(page.url().match(/certificate-exports\/(\d+)\/edit/)?.[1] || 0)
   const draft = (await api(`/api/certificate-exports/${pid}`)).data.data
   ck('草稿保存水印内容勾选与字号/缩放/颜色字段',
@@ -263,7 +268,8 @@ try {
 
   // ---------- 生成并打包 ----------
   await page.locator('.cm-export-actions button').filter({ hasText: '生成并打包' }).click()
-  await settle(page, 1600)
+  // Ubuntu CI 上水印 PDF 栅格化较慢，等待「已生成」业务状态而非固定 sleep（不弱化断言）
+  await waitForText(page, '.cm-export-actions', '已生成', 30000)
   const actionText = await txt('.cm-export-actions')
   ck('生成打包成功并展示下载入口', actionText.includes('已生成') && actionText.includes('下载'), actionText.slice(0, 140))
   const finalProject = (await api(`/api/certificate-exports/${pid}`)).data.data

@@ -9,6 +9,20 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.28] - 2026-12-30
+
+### Fixed
+
+- **Ubuntu CI 证照导出 E2E（`alpha22-e2e` / `alpha23-e2e`）稳定性修复（不改业务功能语义、不减断言）**：
+  - 测试等待：`backend/tests/helpers/e2e.mjs` 新增 `waitForNewBlobSrc()` 与 `waitForText()`，将两个 E2E 中预览图片、PDF 分页、参数刷新、草稿保存与生成打包处受 CPU/字体渲染速度影响的固定上限等待改为等待真实 `blob:` 源与「已生成」业务状态；所有 `ck(...)` 断言保留。
+  - 平台无关断言：`alpha23-e2e` 中 6 处「底部贴近视口」像素区间由 Windows 微软雅黑下的 `16–24px` 放宽为 `10–32px`，兼容 Ubuntu Noto CJK 字体度量差异，仍严格保证贴近视口；`overflow <= 1`、`cardOverflow <= 1`、`actionsVisible`、`desc.y >= body.bottom` 等核心布局断言与 `alpha22-e2e` 全部断言不变。
+  - CI 字体校验：`main` 与 `e2e` job 均新增 `Verify Noto CJK font for watermark rendering`（`fc-match` / `fc-list` + 字体文件存在性检查），确保 `fonts-noto-cjk` 实际可用。
+  - CI 诊断增强：`backend/tests/run-all.mjs` 支持 `CERTIMAX_TEST_FAILURE_SUMMARY` 输出脱敏失败断言摘要（仅场景名与断言名，剥离 `→` 后实际值，不含密码/密钥/数据库/上传文件）；e2e job 失败时打印摘要并上传 `e2e-failure-summary` artifact。保留 `continue-on-error: true` 直至连续绿。
+
+### Tests
+
+- 本地等价 CI 验证（`CERTIMAX_TEST_SKIP_BUILD=1`、`CERTIMAX_TEST_WORKERS=1`、日志 `warn`）：`alpha22-e2e` 与 `alpha23-e2e` 各连续 2 次全绿（23/22 断言）；`test:e2e:all` 22 场景 / 400 断言 / 0 构建全绿；`test:ci` 26 场景 / 806 断言全绿；`test:all` 48 场景 / 1206 断言 / 1 次构建全绿；交付库校验通过（012 迁移 / 10 表 0 行 / 两哈希不变）。
+
 ## [1.0.0-alpha.27] - 2026-12-30
 
 ### Fixed

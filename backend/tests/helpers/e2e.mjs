@@ -119,6 +119,24 @@ export async function gotoReady(page, url, opts = {}) {
   await waitAppReady(page)
 }
 
+/** 等待预览图片出现新的 blob: 源（替代固定 sleep，兼容 Ubuntu 水印渲染较慢） */
+export async function waitForNewBlobSrc(page, selector, prevSrc = '', timeout = 20000) {
+  try {
+    await page.waitForFunction(({ selector, prevSrc }) => {
+      const el = document.querySelector(selector)
+      const src = el?.getAttribute('src') || ''
+      return src.startsWith('blob:') && src !== prevSrc
+    }, { selector, prevSrc }, { timeout })
+  } catch { /* 由具体断言报告失败，不在此抛错 */ }
+  await waitAppReady(page, Math.min(timeout, 5000))
+}
+
+/** 等待元素出现指定文本（如「已生成」「第 1 / 2 页」），不削弱任何断言 */
+export async function waitForText(page, selector, needle, timeout = 20000) {
+  await page.locator(selector).filter({ hasText: needle }).first().waitFor({ state: 'visible', timeout }).catch(() => {})
+  await waitAppReady(page, Math.min(timeout, 5000))
+}
+
 /** 通过真实登录接口注入会话 Cookie（不 mock、不绕过鉴权），用于非认证类 E2E */
 export async function loginViaApi(page, base, account, password) {
   const res = await page.request.post(`${base}/api/auth/login`, {
