@@ -9,6 +9,17 @@ propagates it to all `package.json` files.
 
 ## [Unreleased]
 
+## [1.0.0-alpha.29] - 2026-12-30
+
+### Fixed
+
+- **修复 alpha.28 的 CI workflow 语法错误**：`jobs.e2e.env` 中使用 `${{ runner.temp }}` 不被 GitHub Actions 允许（`(Line: 105, Col: 38): Unrecognized named-value: 'runner'`），导致 alpha.28 的 workflow 解析失败、0 job 运行。将 `CERTIMAX_TEST_FAILURE_SUMMARY` 移至具体 step 的 `env` 中（`runner` 上下文在 step 级可用），并用 `js-yaml` 本地校验：YAML 合法、main 12 步 / e2e 13 步。
+- 保留 alpha.28 的全部证照导出 E2E 稳定性修复（条件等待、平台无关布局区间、字体校验、脱敏失败摘要）。
+
+### Tests
+
+- 本地 `js-yaml` 校验通过；`VERSION` 与 package/lock 同步至 1.0.0-alpha.29，前端构建成功，交付库校验通过（012 迁移 / 10 表 0 行 / 两哈希不变）。
+
 ## [1.0.0-alpha.28] - 2026-12-30
 
 ### Fixed

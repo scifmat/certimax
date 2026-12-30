@@ -101,8 +101,6 @@ jobs:
     timeout-minutes: 25
     continue-on-error: true
     needs: main
-    env:
-      CERTIMAX_TEST_FAILURE_SUMMARY: ${{ runner.temp }}/e2e-failure-summary.txt
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -189,6 +187,8 @@ jobs:
 
       - name: Report sanitized E2E failure assertions
         if: failure()
+        env:
+          CERTIMAX_TEST_FAILURE_SUMMARY: ${{ runner.temp }}/e2e-failure-summary.txt
         run: |
           if [ -f "$CERTIMAX_TEST_FAILURE_SUMMARY" ]; then
             echo "==== 失败断言摘要（已脱敏） ===="
