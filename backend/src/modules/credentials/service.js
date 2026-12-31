@@ -191,6 +191,10 @@ export function getCredential(user, id) {
   const decorated = decorate(displayOf(row), openTaskIdsAll())
   // FR-USER-05：详情与列表口径一致，补归属人离职/停用标记
   decorated.state.ownerInactive = row.owner_status !== 'ENABLED' || row.owner_employment === 'LEFT'
+  // 详情 Tab 计数：仅返回安全整数，不含敏感信息明文/类型/可推断信息；
+  // 基于已通过 credentialScope 校验的 row.id，仅读查询，不放宽权限、不新增接口。
+  decorated.attachmentCount = db.prepare('SELECT COUNT(*) AS n FROM credential_files WHERE credential_id = ? AND deleted_at IS NULL').get(row.id).n
+  decorated.secretCount = db.prepare('SELECT COUNT(*) AS n FROM credential_secrets WHERE credential_id = ?').get(row.id).n
   return decorated
 }
 

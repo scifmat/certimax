@@ -56,6 +56,7 @@ import { vaultApi } from '@/api/vault'
 import { SECRET_TYPES } from '@/utils/constants'
 
 const props = defineProps({ credentialId: { type: Number, required: true }, secretType: { type: String, required: true } })
+const emit = defineEmits(['change'])
 const session = useSessionStore()
 const label = computed(() => SECRET_TYPES[props.secretType] || props.secretType)
 const canManage = computed(() => session.hasPermission('secret:manage'))
@@ -125,6 +126,7 @@ async function save() {
     editValue.value = ''
     hide()
     hasValue.value = true
+    emit('change')
   } catch (e) { ElMessage.error(e.message || '保存失败') }
   finally { saving.value = false }
 }
@@ -135,6 +137,7 @@ async function remove() {
     ElMessage.success('敏感信息已删除')
     hide()
     hasValue.value = false
+    emit('change')
   } catch {}
 }
 </script>

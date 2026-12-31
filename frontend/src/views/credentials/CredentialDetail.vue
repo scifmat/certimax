@@ -61,15 +61,15 @@
             <el-table-column label="来源" width="100"><template #default="{ row }">{{ CHANGE_SOURCE_LABEL[row.change_source] || row.change_source }}</template></el-table-column>
           </el-table></div>
         </el-tab-pane>
-        <el-tab-pane label="附件" name="files">
-          <div class="cm-card"><FileManager owner-type="CREDENTIAL" :owner-id="credential.id" :title="credential.name" /></div>
+        <el-tab-pane :label="`附件（${attachmentCount}）`" name="files">
+          <div class="cm-card"><FileManager owner-type="CREDENTIAL" :owner-id="credential.id" :title="credential.name" @change="refreshCounts" /></div>
         </el-tab-pane>
-        <el-tab-pane label="敏感信息" name="vault">
+        <el-tab-pane :label="`敏感信息（${secretCount}）`" name="vault">
           <div class="cm-card">
             <el-alert type="info" :closable="false" show-icon style="margin-bottom:12px" title="平台账号密码、CA PIN 默认脱敏；查看需显式授权并二次确认，全程审计；系统不存储 CA 私钥文件。" />
-            <SecretField v-if="credential.category === 'PLATFORM'" :credential-id="credential.id" secret-type="platform_password" />
-            <SecretField v-else-if="credential.category === 'CA'" :credential-id="credential.id" secret-type="ca_pin" />
-            <SecretField :credential-id="credential.id" secret-type="other" />
+            <SecretField v-if="credential.category === 'PLATFORM'" :credential-id="credential.id" secret-type="platform_password" @change="refreshCounts" />
+            <SecretField v-else-if="credential.category === 'CA'" :credential-id="credential.id" secret-type="ca_pin" @change="refreshCounts" />
+            <SecretField :credential-id="credential.id" secret-type="other" @change="refreshCounts" />
           </div>
         </el-tab-pane>
         <el-tab-pane :label="`关联续期任务（${renewalTasks.length}）`" name="tasks">
@@ -150,6 +150,18 @@ const logs = ref([])
 const loading = ref(false)
 const activeTab = ref('basic')
 const editVisible = ref(false)
+const attachmentCount = ref(0)
+const secretCount = ref(0)
+async function refreshCounts() {
+  const id = credential.value?.id
+  if (!id) return
+  try {
+    const c = await credentialsApi.get(id)
+    if (credential.value?.id !== id) return
+    attachmentCount.value = Number(c.attachmentCount) || 0
+    secretCount.value = Number(c.secretCount) || 0
+  } catch { /* 保持当前计数，不阻塞其它操作 */ }
+}
 
 const BASIC_KEYS = ['name', 'category', 'subcategory', 'owner_user_id', 'owner_dept_id', 'custodian_user_id',
   'effective_date', 'expiry_date', 'is_long_term', 'review_date', 'issuing_authority', 'tags', 'notes',
@@ -213,13 +225,17 @@ const extGroups = computed(() => {
 
 async function loadAll() {
   loading.value = true
+  attachmentCount.value = 0
+  secretCount.value = 0
   try {
     const id = Number(route.params.id)
     const [c, l] = await Promise.all([credentialsApi.get(id), credentialsApi.changeLogs(id)])
     credential.value = c
+    attachmentCount.value = Number(c.attachmentCount) || 0
+    secretCount.value = Number(c.secretCount) || 0
     logs.value = l || []
     await loadRenewalTasks()
-  } catch { credential.value = null }
+  } catch { credential.value = null; attachmentCount.value = 0; secretCount.value = 0 }
   finally { loading.value = false }
 }
 watch(() => route.params.id, loadAll, { immediate: true })
@@ -269,3 +285,8 @@ async function clearSilence() {
   } catch {}
 }
 </script>
+
+<style scoped>
+/* 计数标签与数字不换行、不截断，与现有 Tab 样式保持一致 */
+:deep(.el-tabs__item) { white-space: nowrap; }
+</style>
