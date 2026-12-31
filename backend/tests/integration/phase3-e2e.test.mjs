@@ -1,5 +1,6 @@
 // 阶段 3 前端联调 E2E：登录→凭证详情上传附件→预览/下载→删除→保险库录入→授权→二次确认查看→审计→导出。
 import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady, loginViaApi } from '../helpers/e2e.mjs'
+import { makeValidPdf } from '../helpers/pdf.mjs'
 
 const BASE = process.env.FRONTEND_URL || 'http://localhost:5173'
 const PWD = process.env.ADMIN_PWD || 'Phase3@Pass2026!'
@@ -58,7 +59,7 @@ try {
   await fileTab.click()
   await settle(page, 300)
   const fileInput = page.locator('input[type="file"]').first()
-  const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(200, 0x20)])
+  const pdf = await makeValidPdf()
   await fileInput.setInputFiles({ name: 'e2e.pdf', mimeType: 'application/pdf', buffer: pdf })
   await settle(page, 800)
   ck('前端上传附件', (await txt('.cm-content')).includes('e2e.pdf'))

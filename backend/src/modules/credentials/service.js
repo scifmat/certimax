@@ -1,7 +1,7 @@
 // 凭证服务：归一化、CRUD、列表筛选、数据范围、变更历史、归档恢复、批量操作、并发检测。
 import { getDb, nowISO, audit } from '../../db/index.js'
 import { AppError, Err } from '../../utils/response.js'
-import { credentialScope } from '../../middleware/scope.js'
+import { credentialScope, deptTreeIds } from '../../middleware/scope.js'
 import { ALL_CRED_FIELDS, CHANGE_LOG_FIELDS, FIELD_LABEL, SENSITIVE_FIELDS, CATEGORY_LABEL, SUBCATEGORY_LABEL, EXTENSION_FIELDS } from './constants.js'
 import { validateCredential } from './validate.js'
 import { credentialState, decorate, maxAlertDays } from './state.js'
@@ -64,14 +64,16 @@ function tagsToArray(row) {
   return row
 }
 
-// 变更历史写入：敏感字段只记"已变更"
+// 变更历史写入：敏感字段只记"已变更"，并用「敏感信息-」前缀标记，使 changeLogsOf 白名单放行
 function logChange(credentialId, field, oldValue, newValue, actorId, source = 'MANUAL') {
   const db = getDb()
   const label = FIELD_LABEL[field] || field
-  const ov = SENSITIVE_FIELDS.has(field) ? '（已变更）' : String(oldValue ?? '')
-  const nv = SENSITIVE_FIELDS.has(field) ? '（已变更）' : String(newValue ?? '')
+  const sensitive = SENSITIVE_FIELDS.has(field)
+  const fieldName = sensitive ? `敏感信息-${label}` : label
+  const ov = sensitive ? '（已变更）' : String(oldValue ?? '')
+  const nv = sensitive ? '（已变更）' : String(newValue ?? '')
   db.prepare(`INSERT INTO change_logs (credential_id, field_name, old_value, new_value, changed_by, change_source, changed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(credentialId, label, ov, nv, actorId, source, nowISO())
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(credentialId, fieldName, ov, nv, actorId, source, nowISO())
 }
 
 function displayOf(row) {
@@ -98,7 +100,12 @@ export function listCredentials(user, query = {}) {
   if (query.category) { where.push('c.category = ?'); params.push(query.category) }
   if (query.subcategory) { where.push('c.subcategory = ?'); params.push(query.subcategory) }
   if (query.owner_user_id) { where.push('c.owner_user_id = ?'); params.push(Number(query.owner_user_id)) }
-  if (query.owner_dept_id) { where.push('c.owner_dept_id = ?'); params.push(Number(query.owner_dept_id)) }
+  // 归属部门筛选含下级（与数据范围、证照导出候选、台账导出口径一致）
+  if (query.owner_dept_id) {
+    const ids = deptTreeIds(Number(query.owner_dept_id))
+    where.push(`c.owner_dept_id IN (${ids.map(() => '?').join(',')})`)
+    params.push(...ids)
+  }
   if (query.custodian_user_id) { where.push('c.custodian_user_id = ?'); params.push(Number(query.custodian_user_id)) }
   if (query.account_owner_user_id) { where.push('c.account_owner_user_id = ?'); params.push(Number(query.account_owner_user_id)) }
   if (query.expiry_from) { where.push('c.expiry_date >= ?'); params.push(query.expiry_from) }
@@ -191,8 +198,8 @@ export function getCredential(user, id) {
 export function changeLogsOf(user, credentialId) {
   const db = getDb()
   const cred = getCredential(user, credentialId) // 先做范围校验
-  // FR-LOG-03 / FR-VAULT-08：敏感信息变更的 old/new 均为"（已变更）"，
-  // 不能因等值被过滤掉；这些记录不存储明文，展示是安全的。
+  // FR-LOG-03 / FR-VAULT-08：敏感信息（含保险库与凭证敏感字段）变更的 field_name 统一带「敏感信息-」前缀、
+  // old/new 均为"（已变更）"；按前缀白名单放行，不能因等值被过滤掉，记录不存储明文。
   return db.prepare(`SELECT l.*, u.name AS changed_by_name FROM change_logs l
     LEFT JOIN users u ON u.id = l.changed_by
     WHERE l.credential_id = ? AND (l.old_value <> l.new_value OR l.field_name = '_create' OR l.field_name LIKE '敏感信息%')

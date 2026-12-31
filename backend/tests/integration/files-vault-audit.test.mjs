@@ -2,6 +2,9 @@
 import fs from 'node:fs'
 import { getDb, audit } from '../../src/db/index.js'
 import { config } from '../../src/config/index.js'
+import { makeValidPdf } from '../helpers/pdf.mjs'
+
+const VALID_PDF = await makeValidPdf()
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
@@ -39,10 +42,7 @@ async function loginAndPass(client, account, password) {
   }
   return r
 }
-function makePdf() {
-  const head = Buffer.from('%PDF-1.4\n')
-  return Buffer.concat([head, Buffer.alloc(200, 0x20)])
-}
+function makePdf() { return VALID_PDF }
 function makePng() {
   // PNG 文件头
   return Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...Buffer.alloc(100, 0)])

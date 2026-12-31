@@ -50,6 +50,12 @@ export function validateCredential(form, { mode = 'create', excludeId = null } =
   }
   if (form.effective_date && !isValidDate(form.effective_date)) errors.effective_date = '生效日期格式应为 YYYY-MM-DD'
   if (form.review_date && !isValidDate(form.review_date)) errors.review_date = '复核日期格式应为 YYYY-MM-DD'
+  // 与续期申报规则一致：非长期有效且存在到期日时，复核/年检日期不得晚于到期日期
+  if (!form.is_long_term && form.review_date && form.expiry_date
+    && isValidDate(form.review_date) && isValidDate(form.expiry_date)
+    && form.review_date > form.expiry_date) {
+    errors.review_date = '复核日期不得晚于到期日期'
+  }
   if (form.effective_date && form.expiry_date && isValidDate(form.effective_date) && isValidDate(form.expiry_date) && form.expiry_date < form.effective_date) {
     errors.expiry_date = '到期日期不得早于生效日期'
   }

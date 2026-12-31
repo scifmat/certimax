@@ -16,7 +16,7 @@
       :disabled="disabled"
       :filterable="filterable"
       :placeholder="placeholder"
-      :popper-class="showTip ? 'cm-dept-tree-popper' : undefined"
+      :popper-class="popperClass"
       :fit-input-width="false"
       @update:model-value="emit('update:modelValue', $event)"
       @change="emit('change', $event)"
@@ -35,9 +35,19 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   filterable: { type: Boolean, default: false },
   width: { type: String, default: '100%' },
-  showTip: { type: Boolean, default: true }
+  showTip: { type: Boolean, default: true },
+  // 筛选场景可传「含下级」提示，避免「选本级」误导；表单场景保持默认选本级语义
+  tip: { type: String, default: '点击部门名称选择本级，点击箭头展开下级' }
 })
 const emit = defineEmits(['update:modelValue', 'change'])
+
+// popper 被 Teleport 到 body，不能继承组件实例的 CSS 变量；改用附加 class 区分筛选「含下级」提示
+const popperClass = computed(() => {
+  if (!props.showTip) return undefined
+  return props.tip !== '点击部门名称选择本级，点击箭头展开下级'
+    ? 'cm-dept-tree-popper cm-dept-tree-popper-inclusive'
+    : 'cm-dept-tree-popper'
+})
 
 function findPath(nodes, targetId, trail = []) {
   for (const n of nodes || []) {
@@ -95,6 +105,9 @@ const defaultExpandedKeys = computed(() => {
   color: #8b95a5;
   border-bottom: 1px solid #eef1f5;
   white-space: nowrap;
+}
+.cm-dept-tree-popper-inclusive .el-select-dropdown__wrap::before {
+  content: '点击部门名称选择本级（筛选含下级），点击箭头展开下级';
 }
 /* popper-class 同时挂在外层 .el-popper 与内层 .el-select-dropdown 上，分别限制宽度 */
 .el-popper.cm-dept-tree-popper {

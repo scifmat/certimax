@@ -2,6 +2,7 @@
 import ExcelJS from 'exceljs'
 import { getDb } from '../../src/db/index.js'
 import { runAlertComputation } from '../../src/modules/alerts/service.js'
+import { makeValidPdf } from '../helpers/pdf.mjs'
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3000'
 const INIT_PWD = process.env.INIT_ADMIN_PASSWORD || 'Init@Pass2026!X'
 let pass = 0, fail = 0
@@ -89,7 +90,7 @@ async function run() {
   ck('P1-06 详情返回 owner_dept_name', !!detail.data?.owner_dept_name, detail.data?.owner_dept_name)
 
   // P1-07 中文文件名
-  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF', 'utf-8')
+  const pdf = await makeValidPdf()
   const fd = new FormData()
   fd.append('file', new Blob([pdf], { type: 'application/pdf' }), '中文附件-营业执照.pdf')
   const up = await fetch(BASE + `/api/files/credential/${platformId}`, { method: 'POST', headers: { Cookie: admin.cookie, 'X-Requested-With': 'XMLHttpRequest' }, body: fd })

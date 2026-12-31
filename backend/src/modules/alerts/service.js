@@ -79,6 +79,11 @@ function shanghaiDateOf(iso) {
   }).format(new Date(iso))
 }
 
+// 上海自然日 YYYY-MM-DD 00:00 对应的 UTC ISO 时间戳（用于按上海自然日清理）
+export function shanghaiMidnightUtc(dateStr) {
+  return new Date(Date.parse(`${dateStr}T00:00:00+08:00`)).toISOString()
+}
+
 // 去重判定：接收人+凭证+级别+当前到期日，在重复间隔内不重复（统一上海自然日，避免跨零点偏一天）
 function shouldGenerate(userId, credentialId, level, expiryDate, repeatDays, baseDate) {
   const db = getDb()
@@ -99,7 +104,7 @@ function hasReviewNotification(userId, credentialId, reviewDate) {
     .get(userId, credentialId, NOTIF_TYPE.REVIEW, `%复核日期为 ${reviewDate}%`)
 }
 
-function buildBody(c, level, days, baseDate) {
+function buildBody(c, level, days) {
   const cat = CATEGORY_LABEL[c.category] || c.category
   const ownerName = c.owner_user_id
     ? (getDb().prepare('SELECT name FROM users WHERE id = ?').get(c.owner_user_id)?.name || `用户 #${c.owner_user_id}`)
@@ -113,8 +118,7 @@ function buildBody(c, level, days, baseDate) {
     `到期日：${expiryText}`,
     `剩余天数：${days < 0 ? `已过期 ${Math.abs(days)} 天` : days}`,
     `当前状态：${statusText}`,
-    '建议动作：请尽快创建续期任务并完成续期',
-    `基准日期：${baseDate}`
+    '建议动作：请尽快创建续期任务并完成续期'
   ].join('\n')
 }
 
@@ -146,8 +150,17 @@ export function runAlertComputation(baseDate) {
         for (const uid of resolveRecipients(c, 'ATTENTION')) {
           if (hasReviewNotification(uid, c.id, c.review_date)) { result.skipped++; continue }
           try {
+            const cat = CATEGORY_LABEL[c.category] || c.category
+            const expiryText = c.is_long_term ? '长期有效' : (c.expiry_date || '—')
             ins.run(uid, NOTIF_TYPE.REVIEW, 'INFO', `复核提醒：${c.name}`,
-              `凭证 ${c.name} 的复核日期为 ${c.review_date}（剩余 ${dLeft} 天），请及时完成复核。`,
+              [
+                `凭证：${c.name}`,
+                `分类：${cat}`,
+                `到期日：${expiryText}`,
+                `复核日期为 ${c.review_date}（剩余 ${dLeft} 天）`,
+                '当前状态：待复核',
+                '建议动作：请及时完成复核'
+              ].join('\n'),
               c.id, LINK_TYPE.CREDENTIAL, nowISO())
             result.generated++
           } catch (e) { result.failures.push({ credentialId: c.id, userId: uid, error: e.message }) }
@@ -180,7 +193,7 @@ export function runAlertComputation(baseDate) {
       }
       try {
         ins.run(uid, NOTIF_TYPE.EXPIRY, lvl.level, `${LEVEL_LABEL[lvl.level]}：${c.name}`,
-          buildBody(c, lvl.level, lvl.days, today), c.id, LINK_TYPE.CREDENTIAL, nowISO())
+          buildBody(c, lvl.level, lvl.days), c.id, LINK_TYPE.CREDENTIAL, nowISO())
         result.generated++
         result.byLevel[lvl.level] = (result.byLevel[lvl.level] || 0) + 1
       } catch (e) {
@@ -200,8 +213,8 @@ export function cleanupNotifications(baseDate) {
   const today = baseDate || todayLocal()
   const days = configNumber('notificationReadRetentionDays', 180)
   const cutoff = addDays(today, -days)
-  // 上海自然日截止日 → 次日 00:00 上海时间（UTC），避免与 todayLocal() 口径错位
-  const utcUpper = addDays(cutoff, 1) + 'T00:00:00.000Z'
+  // 上海自然日截止日 → 次日 00:00 上海时间（即当日 16:00Z），避免按 UTC 零点提前 8 小时清理
+  const utcUpper = shanghaiMidnightUtc(addDays(cutoff, 1))
   const info = db.prepare('DELETE FROM notifications WHERE is_read = 1 AND created_at < ?').run(utcUpper)
-  return { deleted: info.changes }
+  return { deleted: info.changes, cutoff, utcUpper }
 }

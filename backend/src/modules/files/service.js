@@ -8,6 +8,7 @@ import { Err } from '../../utils/response.js'
 import { credentialScope } from '../../middleware/scope.js'
 import { sha256 } from '../../utils/crypto.js'
 import { fixOriginalName } from '../../utils/filename.js'
+import { assertParseablePdf } from './validate.js'
 
 const MAX_FILES = 20
 
@@ -53,6 +54,9 @@ export async function uploadFile(user, credentialId, file, ip = '', userAgent = 
 
   const count = db.prepare('SELECT COUNT(*) AS n FROM credential_files WHERE credential_id = ? AND deleted_at IS NULL').get(credentialId).n
   if (count >= MAX_FILES) throw Err.validation(`每条凭证最多 ${MAX_FILES} 个附件`)
+
+  // 上传阶段拒绝明显伪造/损坏的 PDF（放在大小与数量校验之后，保持超限提示口径）
+  if (realExt === 'pdf') await assertParseablePdf(file.buffer)
 
   // 先落盘后写库；任一步失败清理已落盘文件
   const now = new Date()

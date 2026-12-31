@@ -42,6 +42,7 @@
       <div class="cm-toolbar" style="margin-bottom: 8px">
         <span class="cm-muted cm-small">共 {{ total }} 条记录</span>
       </div>
+      <div class="cm-audit-table-wrap">
       <el-table :data="rows" border size="small" v-loading="loading" empty-text="没有符合筛选条件的审计日志">
         <el-table-column label="时间" width="165"><template #default="{ row }">{{ row.createdAtLocal || formatDateTime(row.created_at) }}</template></el-table-column>
         <el-table-column label="操作人" width="170"><template #default="{ row }">{{ actorText(row) }}</template></el-table-column>
@@ -54,8 +55,9 @@
             <span v-if="isLongDetail(row)" class="cm-link cm-small" style="margin-left: 6px" @click="openDetail(row)">查看完整内容</span>
           </template>
         </el-table-column>
-        <el-table-column label="IP" min-width="150"><template #default="{ row }"><span class="cm-mono cm-small" :title="row.ip_address">{{ row.ip_address }}</span></template></el-table-column>
+        <el-table-column label="IP" min-width="150" show-overflow-tooltip><template #default="{ row }"><span class="cm-mono cm-small" :title="row.ip_address">{{ row.ip_address }}</span></template></el-table-column>
       </el-table>
+      </div>
       <div class="cm-pager">
         <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[20,50,100]" :total="total" layout="total, sizes, prev, pager, next" @current-change="loadData" @size-change="onSizeChange" />
       </div>
@@ -193,5 +195,8 @@ function exportLogs() {
 </script>
 
 <style scoped>
+/* 1366 宽度下保留完整列宽并提供明显横向滚动，避免 IP 列被裁切 */
+.cm-audit-table-wrap { overflow-x: auto; }
+.cm-audit-table-wrap :deep(.el-table) { min-width: 1240px; }
 .detail-pre { margin: 0; padding: 10px 12px; background: #f5f7fa; border-radius: 6px; white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
 </style>

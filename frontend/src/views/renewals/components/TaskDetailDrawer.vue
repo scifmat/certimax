@@ -39,8 +39,9 @@
             </el-form-item>
             <el-form-item label="新到期日" prop="newExpiryDate" :error="declErrors.newExpiryDate">
               <el-date-picker v-model="declForm.newExpiryDate" type="date" value-format="YYYY-MM-DD"
-                placeholder="请选择新到期日" :disabled="declForm.newIsLongTerm" :disabled-date="disableFutureInvalid"
+                placeholder="请选择新到期日" :disabled="declForm.newIsLongTerm" :disabled-date="disableBeforeToday"
                 style="width:100%" @change="revalidateReviewDate" />
+              <div class="cm-muted cm-small cm-field-hint">新到期日不得早于今天；勾选长期有效时留空。</div>
             </el-form-item>
           </template>
           <el-form-item label="下次复核日期" prop="newReviewDate" :required="isReview" :error="declErrors.newReviewDate">
@@ -129,8 +130,9 @@
         </el-form-item>
         <el-form-item label="新到期日" prop="newExpiryDate" :error="completeErrors.newExpiryDate">
           <el-date-picker v-model="completeForm.newExpiryDate" type="date" value-format="YYYY-MM-DD"
-            placeholder="请选择新到期日（或勾选长期有效）" :disabled="completeForm.newIsLongTerm" :disabled-date="disableFutureInvalid"
+            placeholder="请选择新到期日（或勾选长期有效）" :disabled="completeForm.newIsLongTerm" :disabled-date="disableBeforeToday"
             style="width:100%" @change="revalidateCompleteReviewDate" />
+          <div class="cm-muted cm-small cm-field-hint">新到期日不得早于今天；勾选长期有效时留空。</div>
         </el-form-item>
         <el-form-item label="下次复核日期" prop="newReviewDate" :error="completeErrors.newReviewDate">
           <el-date-picker v-model="completeForm.newReviewDate" type="date" value-format="YYYY-MM-DD"
@@ -279,6 +281,8 @@ function goCredential() { if (task.value) router.push(`/credentials/${task.value
 
 // ---------- 前后端一致的字段校验与错误定位 ----------
 function localDate(d) { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
+function disableBeforeToday(d) { return localDate(d) < todayLocal() }
+// 下次复核日期仍按需求规格要求「晚于今天」
 function disableFutureInvalid(d) { return localDate(d) <= todayLocal() }
 
 function extractServerErrors(e) {
@@ -310,7 +314,7 @@ function validateReviewDateVal(form, val, reviewRequired) {
 function validateExpiryDateVal(form, val) {
   if (form.newIsLongTerm) return val ? '勾选长期有效时，新到期日必须为空' : null
   if (!val) return '请填写新到期日，或勾选长期有效'
-  if (val <= todayLocal()) return '新到期日必须晚于今天'
+  if (val < todayLocal()) return '新到期日不得早于今天'
   return null
 }
 function validateCostVal(val) {

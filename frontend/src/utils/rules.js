@@ -173,6 +173,12 @@ export function validateCredential(form, { users, credentials, mode }) {
     errors.expiryDate = '到期日期不得早于生效日期'
   }
   if (form.reviewDate && !isValidDate(form.reviewDate)) errors.reviewDate = '复核日期格式应为 YYYY-MM-DD'
+  // 与后端及续期申报规则一致：非长期有效时复核日期不得晚于到期日期
+  if (!form.isLongTerm && form.reviewDate && form.expiryDate
+    && isValidDate(form.reviewDate) && isValidDate(form.expiryDate)
+    && form.reviewDate > form.expiryDate) {
+    errors.reviewDate = '复核日期不得晚于到期日期'
+  }
   if (String(form.notes || '').length > 2000) errors.notes = '备注不能超过 2000 字符'
 
   const tags = Array.isArray(form.tags) ? form.tags : []

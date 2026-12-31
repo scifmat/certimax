@@ -91,6 +91,7 @@
             value-format="YYYY-MM-DD"
             placeholder="请选择日期"
             :disabled="f.key === 'expiryDate' && form.isLongTerm"
+            :disabled-date="f.key === 'reviewDate' ? disableReviewDate : undefined"
             style="width: 220px"
             @change="onFieldChange(f.key)"
           />
@@ -391,6 +392,16 @@ function userLabel(u) {
 
 function payload() {
   return { ...form.value, id: props.credentialId || undefined }
+}
+
+function localDate(d) {
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+// 非长期有效且已选到期日时，禁用晚于到期日的复核/年检日期
+function disableReviewDate(d) {
+  if (form.value.isLongTerm || !form.value.expiryDate) return false
+  return localDate(d) > form.value.expiryDate
 }
 
 function validateNow() {

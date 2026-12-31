@@ -133,7 +133,9 @@ function onExpiryClick(params) {
 const categoryOption = computed(() => ({
   tooltip: { trigger: 'item', formatter: '{b}：{c} 条（{d}%）' },
   legend: { bottom: 0, type: 'plain', width: '94%', icon: 'circle', itemWidth: 8, itemHeight: 8, itemGap: 10, textStyle: { color: '#5b6676', fontSize: 12 }, tooltip: { show: true } },
+  // 关闭外置标签，仅保留底部 plain 自动换行图例，避免 1366/125% 下分类名被裁切
   series: [{ type: 'pie', radius: ['46%', '70%'], center: ['50%', '40%'], avoidLabelOverlap: true,
+    label: { show: false }, labelLayout: { hideOverlap: true },
     data: category.value.map((c, i) => ({ name: CATEGORY_NAME[c.name] || c.name, value: c.value, category: c.name, itemStyle: { color: CHART_COLORS[i % CHART_COLORS.length] } })) }]
 }))
 function onCategoryClick(params) { if (params.data?.category) go('/credentials', { category: params.data.category }) }
@@ -153,7 +155,8 @@ function onDeptClick(params) { if (params.data?.deptId) go('/credentials', { dep
 .cm-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px; }
 .cm-dash-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .cm-dash-grid-wide { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-@media (max-width: 1100px) { .cm-dash-grid, .cm-dash-grid-wide { grid-template-columns: minmax(0, 1fr); } }
+/* 125% 缩放下的 1366 物理屏约 1093 CSS：保持双列，断点下调至 1024 */
+@media (max-width: 1024px) { .cm-dash-grid, .cm-dash-grid-wide { grid-template-columns: minmax(0, 1fr); } }
 .cm-title-note { font-weight: 400; }
 .cm-dash-grid > .cm-card + .cm-card { margin-top: 0; }
 </style>

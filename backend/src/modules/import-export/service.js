@@ -369,6 +369,7 @@ export async function confirmImport(batchId, user) {
 
   const now = nowISO()
   let inserted = 0
+  let batchRecordId = null
   const run = db.transaction(() => {
     const cols = [...ALL_CRED_FIELDS, 'lifecycle', 'tags', 'cost_currency', 'created_by', 'created_at', 'updated_by', 'updated_at']
     const ins = db.prepare(`INSERT INTO credentials (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`)
@@ -389,9 +390,10 @@ export async function confirmImport(batchId, user) {
       logIns.run(id, user.id, now)
       inserted++
     }
-    db.prepare(`INSERT INTO import_batches (file_name, total_rows, success_rows, fail_rows, error_file_path, imported_by, created_at)
+    const batchInfo = db.prepare(`INSERT INTO import_batches (file_name, total_rows, success_rows, fail_rows, error_file_path, imported_by, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(batch.file_name, batch.total_rows, inserted, batch.fail_rows, batch.error_file_path, user.id, now)
+    batchRecordId = Number(batchInfo.lastInsertRowid)
     db.prepare('DELETE FROM import_staging_rows WHERE batch_id = ?').run(batchId)
     db.prepare('DELETE FROM import_staging_batches WHERE batch_id = ?').run(batchId)
   })
@@ -409,7 +411,9 @@ export async function confirmImport(batchId, user) {
   // 使批次历史中的"下载错误明细"入口仍可下载；暂存清理只处理 staging 批次，不会误删此文件。
   audit({ actorUserId: user.id, actorAccount: user.login_account, action: 'IMPORT', targetType: 'CREDENTIAL',
     detail: { fileName: batch.file_name, success: inserted, skipped: stats.skipped, fail: stats.invalid, batchId } })
-  return { success: inserted, skipped: stats.skipped, errors: stats.invalid, batchId, fileName: batch.file_name }
+  // id 为批次历史自增 ID（可用于 /api/import-export/errors/:id）；batchId 保留暂存 UUID 以兼容既有调用方
+  return { success: inserted, skipped: stats.skipped, errors: stats.invalid,
+    id: batchRecordId, batchId, stagingBatchId: batchId, fileName: batch.file_name }
 }
 
 export async function listBatches() {

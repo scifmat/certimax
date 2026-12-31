@@ -38,7 +38,8 @@
             </el-select>
           </el-form-item>
           <el-form-item label="归属部门">
-            <DeptTreeSelect v-model="filters.owner_dept_id" :data="refDepts" placeholder="全部部门" width="100%" />
+            <DeptTreeSelect v-model="filters.owner_dept_id" :data="refDepts" placeholder="全部部门（含下级）" width="100%"
+              tip="点击部门名称选择本级（筛选含下级），点击箭头展开下级" />
           </el-form-item>
           <el-form-item label="归属人">
             <el-select v-model="filters.owner_user_id" clearable filterable placeholder="全部"><el-option v-for="u in refUsers" :key="u.id" :value="u.id" :label="formatUserName(u)" /></el-select>
@@ -273,21 +274,24 @@ function resetFilters() {
   Object.assign(filters, { keyword:'', category:'', subcategory:'', status:'', owner_dept_id:'', owner_user_id:'', custodian_user_id:'', account_owner_user_id:'', is_long_term:'', is_silenced:'', tags:'' })
   expiryRange.value = []
   showArchived.value = false
-  if (route.query.keyword) router.replace({ path: '/credentials', query: {} })
+  if (route.query.keyword || route.query.deptId) router.replace({ path: '/credentials', query: {} })
   applyFilters()
 }
 function onSizeChange() { page.value = 1; loadData() }
-function syncKeywordFromRoute() {
+function syncFromRoute() {
   const kw = typeof route.query.keyword === 'string' ? route.query.keyword : ''
   if (filters.keyword !== kw) filters.keyword = kw
+  // 工作台部门风险排行点击跳转带 deptId：与后端「含下级」部门筛选口径一致
+  const deptId = typeof route.query.deptId === 'string' && /^\d+$/.test(route.query.deptId) ? Number(route.query.deptId) : ''
+  if (filters.owner_dept_id !== deptId) filters.owner_dept_id = deptId
 }
 function onGlobalSearch(e) {
-  syncKeywordFromRoute()
+  syncFromRoute()
   applyFilters()
 }
-watch(() => route.query.keyword, () => { syncKeywordFromRoute(); applyFilters() })
+watch(() => [route.query.keyword, route.query.deptId], () => { syncFromRoute(); applyFilters() })
 onMounted(() => {
-  syncKeywordFromRoute()
+  syncFromRoute()
   window.addEventListener('cm-global-search', onGlobalSearch)
   loadRefMeta()
   loadData()

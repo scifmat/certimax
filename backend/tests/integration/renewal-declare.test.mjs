@@ -97,7 +97,7 @@ async function run() {
 
   const dCases = [
     [{ newExpiryDate: '2026-13-40' }, '新到期日非法日期格式拒绝'],
-    [{ newExpiryDate: today() }, '新到期日等于今天拒绝'],
+    [{ newExpiryDate: addDays(today(), -1) }, '新到期日早于今天拒绝'],
     [{ newIsLongTerm: true, newExpiryDate: addDays(today(), 100) }, '勾选长期有效同时填新到期日拒绝'],
     [{ newExpiryDate: addDays(today(), 100), costActual: -1 }, '实际费用为负拒绝'],
     [{ newExpiryDate: addDays(today(), 100), costActual: 10.123 }, '实际费用超过两位小数拒绝'],
@@ -141,7 +141,7 @@ async function run() {
   ck('修正被拒后任务与凭证仍未变', (await tDetail(t1.id)).status === 'PENDING_VERIFY' && (await admin.req(`/api/credentials/${c1}`)).json.data.expiry_date !== addDays(today(), 230))
   const blankNote = await admin.req(`/api/renewals/${t1.id}/complete`, { method: 'POST', body: { completionNotes: '经办人改了说明', correctionNote: '   ' } })
   ck('修正说明纯空格同样被拒(422)', blankNote.status === 422)
-  const invalidFinal = await admin.req(`/api/renewals/${t1.id}/complete`, { method: 'POST', body: { newExpiryDate: today(), correctionNote: '改成今天' } })
+  const invalidFinal = await admin.req(`/api/renewals/${t1.id}/complete`, { method: 'POST', body: { newExpiryDate: addDays(today(), -1), correctionNote: '改成昨天' } })
   ck('验证人修正后的最终值仍按规则校验(422)', invalidFinal.status === 422)
 
   const corrNote = '核对纸质证书后修正到期日及复核日期'

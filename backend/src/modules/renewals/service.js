@@ -8,6 +8,7 @@ import { Err } from '../../utils/response.js'
 import { credentialScope } from '../../middleware/scope.js'
 import { sha256 } from '../../utils/crypto.js'
 import { fixOriginalName } from '../../utils/filename.js'
+import { assertParseablePdf } from '../files/validate.js'
 import { todayLocal, addDays, isValidDate, daysLeft } from '../credentials/date.js'
 import { FIELD_LABEL } from '../credentials/constants.js'
 import { NOTIF_TYPE, LINK_TYPE } from '../alerts/constants.js'
@@ -590,6 +591,7 @@ export async function uploadTaskFile(user, taskId, file, ip = '', userAgent = ''
   if (file.size > maxMb * 1024 * 1024) throw Err.validation(`文件大小超过上限 ${maxMb}MB`)
   const count = db.prepare('SELECT COUNT(*) AS n FROM renewal_task_files WHERE task_id = ? AND deleted_at IS NULL').get(taskId).n
   if (count >= MAX_FILES) throw Err.validation(`每个任务最多 ${MAX_FILES} 个证据附件`)
+  if (realExt === 'pdf') await assertParseablePdf(file.buffer)
 
   const now = new Date()
   const ym = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}`

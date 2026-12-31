@@ -9,6 +9,7 @@ import { Err } from '../../utils/response.js'
 import { sha256 } from '../../utils/crypto.js'
 import { credentialScope, deptTreeIds } from '../../middleware/scope.js'
 import { credentialState } from '../credentials/state.js'
+import { CATEGORY_LABEL, SUBCATEGORY_LABEL } from '../credentials/constants.js'
 import { daysLeft, todayLocal } from '../credentials/date.js'
 import {
   EXPORT_CATEGORIES, EXPORT_LIMITS, CATEGORY_DIR,
@@ -548,11 +549,15 @@ export async function generateProject(user, id, { regenerate = false } = {}) {
     const successCount = manifestRows.filter((r) => r.result === 'SUCCESS').length
     if (!successCount) throw Err.validation(warnings[0]?.message || '所有附件均渲染失败')
 
+    // 分类列输出中文标签（与界面一致），末尾追加「分类码」保留机器可读值；前 15 列与既有列序保持兼容
     const csvHeader = ['凭证ID', '凭证名称', '一级分类', '二级分类', '人员分组', '人员唯一标识',
-      '状态', '到期日', '过期标记', '附件ID', '原附件名', '输出相对路径', 'sha256', '水印摘要', '生成结果']
+      '状态', '到期日', '过期标记', '附件ID', '原附件名', '输出相对路径', 'sha256', '水印摘要', '生成结果', '分类码']
     const csvLines = [csvHeader.join(',')].concat(manifestRows.map((r) => [
-      r.credentialId, r.credentialName, r.category, r.subcategory, r.personGroup, r.personUniqueId,
-      r.status, r.expiryDate, r.expiredMark, r.fileId, r.fileName, r.outputPath, r.sha256, r.watermarkText, r.result
+      r.credentialId, r.credentialName,
+      CATEGORY_LABEL[r.category] || r.category, SUBCATEGORY_LABEL[r.subcategory] || r.subcategory,
+      r.personGroup, r.personUniqueId,
+      r.status, r.expiryDate, r.expiredMark, r.fileId, r.fileName, r.outputPath, r.sha256, r.watermarkText, r.result,
+      `${r.category}/${r.subcategory}`
     ].map(csvCell).join(',')))
     fs.writeFileSync(path.join(tempDir, '00_导出清单.csv'), '\uFEFF' + csvLines.join('\r\n') + '\r\n')
     const readme = [

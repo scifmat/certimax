@@ -79,7 +79,7 @@ export function validateDeclaration(values, triggerType, { partial = false, toda
   if (values.newExpiryDate) {
     if (!isValidDate(values.newExpiryDate)) errors.push({ path: 'newExpiryDate', message: '新到期日格式应为 YYYY-MM-DD' })
     else if (values.newIsLongTerm) errors.push({ path: 'newExpiryDate', message: '勾选长期有效时，新到期日必须为空' })
-    else if (values.newExpiryDate <= today) errors.push({ path: 'newExpiryDate', message: '新到期日必须晚于今天' })
+    else if (values.newExpiryDate < today) errors.push({ path: 'newExpiryDate', message: '新到期日不得早于今天' })
   }
   if (values.newReviewDate) {
     if (!isValidDate(values.newReviewDate)) errors.push({ path: 'newReviewDate', message: '下次复核日期格式应为 YYYY-MM-DD' })

@@ -13,7 +13,7 @@ const testsDir = path.dirname(fileURLToPath(import.meta.url))
 const backendRoot = path.resolve(testsDir, '..')
 const frontendRoot = path.resolve(backendRoot, '..', 'frontend')
 
-// 47 个规范场景（test:all = test:ci ∪ test:e2e:all）
+// 50 个规范场景（test:all = test:ci ∪ test:e2e:all）
 const REGISTRY = [
   {"name":"layered-api-assertions","file":"tests/integration/layered-api-assertions.test.mjs","frontend":false,"adminPwd":null,"seedCount":0,"backendEnvObj":null,"envObj":null,"inAll":true,"inCi":true,"inE2e":false,"phases":[]},
   {"name":"phase1-auth","file":"tests/integration/auth-flow.test.mjs","frontend":false,"adminPwd":null,"seedCount":0,"backendEnvObj":null,"envObj":null,"inAll":true,"inCi":true,"inE2e":false,"phases":["1"]},
@@ -60,6 +60,8 @@ const REGISTRY = [
   {"name":"alpha24-e2e","file":"tests/integration/alpha24-e2e.test.mjs","frontend":true,"adminPwd":"A24Web@Root2026!","seedCount":0,"backendEnvObj":null,"envObj":null,"inAll":true,"inCi":false,"inE2e":true,"phases":["alpha24"]},
   {"name":"alpha25-fixes","file":"tests/integration/alpha25-fixes.test.mjs","frontend":false,"adminPwd":null,"seedCount":0,"backendEnvObj":{"CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT":"600","CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT":"50"},"envObj":null,"inAll":true,"inCi":true,"inE2e":false,"phases":["alpha25"]},
   {"name":"alpha25-e2e","file":"tests/integration/alpha25-e2e.test.mjs","frontend":true,"adminPwd":"A25Web@Root2026!","seedCount":0,"backendEnvObj":{"CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT":"600","CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT":"50"},"envObj":null,"inAll":true,"inCi":false,"inE2e":true,"phases":["alpha25"]},
+  {"name":"alpha31-fixes","file":"tests/integration/alpha31-fixes.test.mjs","frontend":false,"adminPwd":null,"seedCount":0,"backendEnvObj":null,"envObj":null,"inAll":true,"inCi":true,"inE2e":false,"phases":["alpha31"]},
+  {"name":"alpha31-e2e","file":"tests/integration/alpha31-e2e.test.mjs","frontend":true,"adminPwd":"A31Web@Root2026!","seedCount":0,"backendEnvObj":{"CERTIMAX_CERT_EXPORT_PREVIEW_RATE_LIMIT":"600","CERTIMAX_CERT_EXPORT_GENERATE_RATE_LIMIT":"50"},"envObj":null,"inAll":true,"inCi":false,"inE2e":true,"phases":["alpha31"]},
   {"name":"ui-auth","file":"tests/integration/ui-auth-e2e.test.mjs","frontend":true,"adminPwd":"UiAuth@Root2026!","seedCount":0,"backendEnvObj":null,"envObj":null,"inAll":false,"inCi":false,"inE2e":true,"phases":[]},
   {"name":"alpha14-ratelimit-e2e","file":"tests/integration/alpha14-ratelimit-e2e.test.mjs","frontend":true,"adminPwd":null,"seedCount":0,"backendEnvObj":{"CERTIMAX_LOGIN_RATE_LIMIT":"1","CERTIMAX_LOGIN_RATE_WINDOW_MS":"6000"},"envObj":null,"inAll":false,"inCi":false,"inE2e":true,"phases":[]},
   {"name":"system-perms","file":"tests/integration/system-perms.test.mjs","frontend":false,"adminPwd":null,"seedCount":0,"backendEnvObj":null,"envObj":null,"inAll":false,"inCi":true,"inE2e":false,"phases":[]}

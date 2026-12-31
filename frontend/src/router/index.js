@@ -1,7 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { useSessionStore, registerSessionClearHook } from '@/stores/session'
 import { useBrandStore } from '@/stores/brand'
-import { showMessageOnce } from '@/utils/feedback'
 import AppLayout from '@/layouts/AppLayout.vue'
 
 // 全量业务路由表：登录后按后端返回的权限码动态注册。
@@ -109,16 +108,15 @@ router.beforeEach(async (to) => {
   }
 
   // 证照导出页签直达 URL：普通员工无 credential:export + file:download 时进 forbidden
+  // 直接渲染统一「无权限」页即可，不额外弹全局 403 toast（接口 403 仍由 request 拦截器提示）
   if (to.path === '/import-export' && to.query.tab === 'certificate'
     && (!session.hasPermission('credential:export') || !session.hasPermission('file:download'))) {
-    showMessageOnce('error', '无权限：当前角色缺少该操作权限')
     return { name: 'forbidden' }
   }
 
-  // 先按静态权限表判定：无权限直接跳 Forbidden，不渲染页面、不发接口
+  // 先按静态权限表判定：无权限直接跳 Forbidden，不渲染页面、不发接口、不弹重复 toast
   const meta = (to.meta.permission || to.meta.anyPermission || to.meta.allPermissions) ? to.meta : STATIC_ROUTE_META.get(to.path)
   if (meta && denied(session, meta)) {
-    showMessageOnce('error', '无权限：当前角色缺少该操作权限')
     return { name: 'forbidden' }
   }
 
@@ -130,10 +128,7 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.permission || to.meta.anyPermission) {
-    if (denied(session, to.meta)) {
-      showMessageOnce('error', '无权限：当前角色缺少该操作权限')
-      return { name: 'forbidden' }
-    }
+    if (denied(session, to.meta)) return { name: 'forbidden' }
   }
   return true
 })

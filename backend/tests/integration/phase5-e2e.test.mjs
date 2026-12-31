@@ -2,6 +2,7 @@
 // 前置：后端（测试库）+ 前端 dev 均已启动；无注册/邮件入口；无控制台错误。
 import { connectOrLaunchBrowser, createContext, gotoReady, settle, waitAppReady } from '../helpers/e2e.mjs'
 import ExcelJS from 'exceljs'
+import { makeValidPdf } from '../helpers/pdf.mjs'
 
 const FRONT = process.env.FRONTEND_URL || 'http://localhost:5173'
 const API = process.env.API_URL || 'http://127.0.0.1:3000'
@@ -73,7 +74,7 @@ try {
   ck('UI 创建续期任务成功', !!taskId, `taskId=${taskId}`)
 
   // ---------- 上传证据（UI 文件上传） ----------
-  const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF', 'utf-8')
+  const pdfBytes = await makeValidPdf()
   await goto('#/renewals?taskId=' + taskId)
   await settle(page, 1600)
   const drawer = page.locator('.el-drawer:visible').last()
