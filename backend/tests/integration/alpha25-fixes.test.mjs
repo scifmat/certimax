@@ -306,15 +306,16 @@ async function run() {
     `${runLocked.status} ${runLocked.json?.message}`)
   db.prepare("DELETE FROM job_runs WHERE job_name='alert-computation' AND status='RUNNING'").run()
 
-  // UTC vs 上海自然日：created_at=2026-12-29T16:00Z（上海 12-30 00:00），baseDate=12-30，repeat=1 应跳过
+  // UTC vs 上海自然日：created_at=当日上海 00:00（即前一日 16:00Z），baseDate=当日，repeat=1 应跳过
+  const shanghaiMidnightUtc = new Date(Date.parse(`${today}T00:00:00+08:00`)).toISOString()
   const cUtc = await mk({ category: 'QUALIFICATION', subcategory: 'BIZ_QUALIFICATION', name: 'A25UTC日期', expiry_date: addDays(3), certificate_number: 'A25-UTC-001' })
   db.prepare(`INSERT INTO notifications (user_id, type, level, title, body, credential_id, link_type, is_read, created_at)
-    VALUES (?, 'EXPIRY', 'URGENT', '手动预警：A25UTC日期', '到期日：' || ? || ' 基准日期：' || ?, ?, 'CREDENTIAL', 0, '2026-12-29T16:00:00.000Z')`)
-    .run(me.id, addDays(3), today, cUtc.id)
+    VALUES (?, 'EXPIRY', 'URGENT', '手动预警：A25UTC日期', '到期日：' || ? || ' 基准日期：' || ?, ?, 'CREDENTIAL', 0, ?)`)
+    .run(me.id, addDays(3), today, cUtc.id, shanghaiMidnightUtc)
   const { runAlertComputation } = await import('../../src/modules/alerts/service.js')
   const beforeUtc = reviewCount()
   const utcResult = runAlertComputation(today)
-  const insertedForUtc = db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE credential_id=? AND created_at > '2026-12-30T00:00:00.000Z'").get(cUtc.id).n
+  const insertedForUtc = db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE credential_id=? AND created_at > ?').get(cUtc.id, shanghaiMidnightUtc).n
   ck('UTC 日期与上海自然日比较一致（同日 repeat=1 不提前触发）',
     insertedForUtc === 0 && utcResult.generated >= 0,
     `inserted=${insertedForUtc} before=${beforeUtc}`)
